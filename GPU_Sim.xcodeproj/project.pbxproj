@@ -6,6 +6,14 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		8A2B35E62FA5584A003F6A65 /* OpenGL.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A2B35E52FA5584A003F6A65 /* OpenGL.framework */; };
+		8A2B35E82FA5585A003F6A65 /* libglfw.3.4.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A2B35E72FA5585A003F6A65 /* libglfw.3.4.dylib */; };
+		8A9AA8582FAF91670070C981 /* libsollya.8.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A9AA8572FAF91670070C981 /* libsollya.8.dylib */; };
+		8A9AA85A2FAF919E0070C981 /* libmpfi.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A9AA8592FAF919E0070C981 /* libmpfi.dylib */; };
+		8A9AA85C2FAF91AC0070C981 /* libmpfr.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A9AA85B2FAF91AC0070C981 /* libmpfr.dylib */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXCopyFilesBuildPhase section */
 		8A79E1472F93CEF2002D3A22 /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
@@ -19,12 +27,107 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		8A2B35E52FA5584A003F6A65 /* OpenGL.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = OpenGL.framework; path = System/Library/Frameworks/OpenGL.framework; sourceTree = SDKROOT; };
+		8A2B35E72FA5585A003F6A65 /* libglfw.3.4.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libglfw.3.4.dylib; path = ../../../../opt/local/lib/libglfw.3.4.dylib; sourceTree = "<group>"; };
 		8A79E1492F93CEF2002D3A22 /* GPU_Sim */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = GPU_Sim; sourceTree = BUILT_PRODUCTS_DIR; };
+		8A9AA8572FAF91670070C981 /* libsollya.8.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libsollya.8.dylib; path = ../../../../opt/local/lib/libsollya.8.dylib; sourceTree = "<group>"; };
+		8A9AA8592FAF919E0070C981 /* libmpfi.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libmpfi.dylib; path = ../../../../opt/local/lib/libmpfi.dylib; sourceTree = "<group>"; };
+		8A9AA85B2FAF91AC0070C981 /* libmpfr.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libmpfr.dylib; path = ../../../../opt/local/lib/libmpfr.dylib; sourceTree = "<group>"; };
+		8A9D6971300C0BBF0078A810 /* example_apple_metal.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = example_apple_metal.xcodeproj; sourceTree = "<group>"; };
+		8A9D6975300C0BBF0078A810 /* example_apple_opengl2.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = example_apple_opengl2.xcodeproj; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		8A9D6A16300C0BC00078A810 /* Exceptions for "GPU_Sim" folder in "GPU_Sim" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				imgui/backends/imgui_impl_allegro5.cpp,
+				imgui/backends/imgui_impl_android.cpp,
+				imgui/backends/imgui_impl_dx9.cpp,
+				imgui/backends/imgui_impl_dx10.cpp,
+				imgui/backends/imgui_impl_dx11.cpp,
+				imgui/backends/imgui_impl_dx12.cpp,
+				imgui/backends/imgui_impl_glut.cpp,
+				imgui/backends/imgui_impl_metal.mm,
+				imgui/backends/imgui_impl_opengl2.cpp,
+				imgui/backends/imgui_impl_osx.mm,
+				imgui/backends/imgui_impl_sdl2.cpp,
+				imgui/backends/imgui_impl_sdl3.cpp,
+				imgui/backends/imgui_impl_sdlgpu3.cpp,
+				imgui/backends/imgui_impl_sdlrenderer2.cpp,
+				imgui/backends/imgui_impl_sdlrenderer3.cpp,
+				imgui/backends/imgui_impl_vulkan.cpp,
+				imgui/backends/imgui_impl_wgpu.cpp,
+				imgui/backends/imgui_impl_win32.cpp,
+				imgui/examples/example_allegro5/main.cpp,
+				imgui/examples/example_android_opengl3/main.cpp,
+				imgui/examples/example_apple_metal/main.mm,
+				imgui/examples/example_apple_opengl2/main.mm,
+				imgui/examples/example_glfw_metal/main.mm,
+				imgui/examples/example_glfw_metal/Makefile,
+				imgui/examples/example_glfw_opengl2/main.cpp,
+				imgui/examples/example_glfw_opengl2/Makefile,
+				imgui/examples/example_glfw_opengl3/main.cpp,
+				imgui/examples/example_glfw_opengl3/Makefile,
+				imgui/examples/example_glfw_vulkan/main.cpp,
+				imgui/examples/example_glfw_wgpu/main.cpp,
+				imgui/examples/example_glut_opengl2/main.cpp,
+				imgui/examples/example_glut_opengl2/Makefile,
+				imgui/examples/example_null/main.cpp,
+				imgui/examples/example_null/Makefile,
+				imgui/examples/example_sdl2_directx11/main.cpp,
+				imgui/examples/example_sdl2_metal/main.mm,
+				imgui/examples/example_sdl2_metal/Makefile,
+				imgui/examples/example_sdl2_opengl2/main.cpp,
+				imgui/examples/example_sdl2_opengl2/Makefile,
+				imgui/examples/example_sdl2_opengl3/main.cpp,
+				imgui/examples/example_sdl2_opengl3/Makefile,
+				imgui/examples/example_sdl2_sdlrenderer2/main.cpp,
+				imgui/examples/example_sdl2_sdlrenderer2/Makefile,
+				imgui/examples/example_sdl2_vulkan/main.cpp,
+				imgui/examples/example_sdl3_opengl3/main.cpp,
+				imgui/examples/example_sdl3_opengl3/Makefile,
+				imgui/examples/example_sdl3_sdlgpu3/main.cpp,
+				imgui/examples/example_sdl3_sdlgpu3/Makefile,
+				imgui/examples/example_sdl3_sdlrenderer3/main.cpp,
+				imgui/examples/example_sdl3_sdlrenderer3/Makefile,
+				imgui/examples/example_sdl3_vulkan/main.cpp,
+				imgui/examples/example_win32_directx9/main.cpp,
+				imgui/examples/example_win32_directx10/main.cpp,
+				imgui/examples/example_win32_directx11/main.cpp,
+				imgui/examples/example_win32_directx12/main.cpp,
+				imgui/examples/example_win32_opengl3/main.cpp,
+				imgui/examples/example_win32_vulkan/main.cpp,
+				"imgui/examples/libs/glfw/lib-vc2010-32/glfw3.lib",
+				"imgui/examples/libs/glfw/lib-vc2010-64/glfw3.lib",
+				imgui/examples/libs/usynergy/uSynergy.c,
+			);
+			target = 8A79E1482F93CEF2002D3A22 /* GPU_Sim */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		8A79E15D2F93E120002D3A22 /* Exceptions for "GPU_Sim" folder in "Compile Sources" phase from "GPU_Sim" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = 8A79E1452F93CEF2002D3A22 /* Sources */;
+			membershipExceptions = (
+				SM/operand_collector_mgr.hpp,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		8A79E14B2F93CEF2002D3A22 /* GPU_Sim */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				8A9D6A16300C0BC00078A810 /* Exceptions for "GPU_Sim" folder in "GPU_Sim" target */,
+				8A79E15D2F93E120002D3A22 /* Exceptions for "GPU_Sim" folder in "Compile Sources" phase from "GPU_Sim" target */,
+			);
+			explicitFolders = (
+				imgui/.github,
+				imgui/docs,
+				imgui/misc,
+			);
 			path = GPU_Sim;
 			sourceTree = "<group>";
 		};
@@ -35,16 +138,34 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8A9AA8582FAF91670070C981 /* libsollya.8.dylib in Frameworks */,
+				8A2B35E82FA5585A003F6A65 /* libglfw.3.4.dylib in Frameworks */,
+				8A9AA85C2FAF91AC0070C981 /* libmpfr.dylib in Frameworks */,
+				8A9AA85A2FAF919E0070C981 /* libmpfi.dylib in Frameworks */,
+				8A2B35E62FA5584A003F6A65 /* OpenGL.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		8A2B35E42FA55849003F6A65 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				8A9AA85B2FAF91AC0070C981 /* libmpfr.dylib */,
+				8A9AA8592FAF919E0070C981 /* libmpfi.dylib */,
+				8A9AA8572FAF91670070C981 /* libsollya.8.dylib */,
+				8A2B35E72FA5585A003F6A65 /* libglfw.3.4.dylib */,
+				8A2B35E52FA5584A003F6A65 /* OpenGL.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		8A79E1402F93CEF2002D3A22 = {
 			isa = PBXGroup;
 			children = (
 				8A79E14B2F93CEF2002D3A22 /* GPU_Sim */,
+				8A2B35E42FA55849003F6A65 /* Frameworks */,
 				8A79E14A2F93CEF2002D3A22 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -53,6 +174,20 @@
 			isa = PBXGroup;
 			children = (
 				8A79E1492F93CEF2002D3A22 /* GPU_Sim */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8A9D6A11300C0BBF0078A810 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8A9D6A13300C0BBF0078A810 /* Products */ = {
+			isa = PBXGroup;
+			children = (
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -93,6 +228,7 @@
 				TargetAttributes = {
 					8A79E1482F93CEF2002D3A22 = {
 						CreatedOnToolsVersion = 26.4;
+						LastSwiftMigration = 2660;
 					};
 				};
 			};
@@ -108,6 +244,16 @@
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 8A79E14A2F93CEF2002D3A22 /* Products */;
 			projectDirPath = "";
+			projectReferences = (
+				{
+					ProductGroup = 8A9D6A11300C0BBF0078A810 /* Products */;
+					ProjectRef = 8A9D6971300C0BBF0078A810 /* example_apple_metal.xcodeproj */;
+				},
+				{
+					ProductGroup = 8A9D6A13300C0BBF0078A810 /* Products */;
+					ProjectRef = 8A9D6975300C0BBF0078A810 /* example_apple_opengl2.xcodeproj */;
+				},
+			);
 			projectRoot = "";
 			targets = (
 				8A79E1482F93CEF2002D3A22 /* GPU_Sim */,
@@ -244,16 +390,41 @@
 		8A79E1512F93CEF2002D3A22 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
+				HEADER_SEARCH_PATHS = (
+					/usr/local/Cellar/glfw/3.3.2/include,
+					/opt/local/include,
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					/opt/local/lib,
+					"$(PROJECT_DIR)/GPU_Sim/imgui/examples/libs/glfw/lib-vc2010-32",
+					"$(PROJECT_DIR)/GPU_Sim/imgui/examples/libs/glfw/lib-vc2010-64",
+				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
 		8A79E1522F93CEF2002D3A22 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
+				HEADER_SEARCH_PATHS = (
+					/usr/local/Cellar/glfw/3.3.2/include,
+					/opt/local/include,
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					/opt/local/lib,
+					"$(PROJECT_DIR)/GPU_Sim/imgui/examples/libs/glfw/lib-vc2010-32",
+					"$(PROJECT_DIR)/GPU_Sim/imgui/examples/libs/glfw/lib-vc2010-64",
+				);
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
