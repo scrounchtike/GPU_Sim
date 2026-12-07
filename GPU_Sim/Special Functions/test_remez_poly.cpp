@@ -20,112 +20,6 @@ void TestCoefficients()
 }
 
 
-float fxp24_to_float(int32_t fxp24)
-{
-    bool sign = (fxp24 & 0x80000000) != 0; // Check sign bit
-    uint32_t abs_fxp24 = (fxp24 < 0) ? -fxp24 : fxp24;
-    int32_t clz = __builtin_clz(abs_fxp24);
-    int32_t shift = clz - 8;
-    
-    uint32_t mantissa;
-    if (shift >= 0)
-    {
-        mantissa = abs_fxp24 << shift;
-    }
-    else
-    {
-        //mantissa = abs_fxp24 >> (-shift);
-        
-        // Rounding: check the bit that will be shifted out
-        uint32_t round_bit = 1 << (-shift - 1);
-        bool sticky = (abs_fxp24 & (round_bit - 1)) != 0;
-        bool bit_to_round = (abs_fxp24 & round_bit) != 0;
-        
-        mantissa = abs_fxp24 >> (-shift);
-        
-        // Round to nearest, ties to even
-        if (bit_to_round && (sticky || (mantissa & 1)))
-        {
-            mantissa++;
-            //            if (mantissa >> 24)
-            if (mantissa & 0x1000000)
-            { // Carry overflow
-                mantissa >>= 1;
-                clz--;
-            }
-        }
-    }
-    //int32_t mantissa = abs_fxp24 << shift; // Shift to normalize to [1, 2)
-    
-    // E = (31 - lz) - 24 + 127;
-    uint32_t exp_bits = (134 - clz);
-    
-    //uint32_t raw_bits = (sign << 31) | ((exp_bits & 0xFF) << 23) | (mantissa & 0x7FFFFF); // Pack into float bits
-    
-    uint32_t raw = (sign << 31) | ((exp_bits & 0xFF) << 23) | (mantissa & 0x7FFFFF);
-    return *reinterpret_cast<float*>(&raw);
-}
-
-int32_t approx(int32_t xl, int32_t c0x, int32_t c1x, int32_t c2x)
-{
-    int64_t temp1 = (int64_t)c2x * xl;
-    temp1 >>= 17;
-    int64_t temp2 = ((int64_t)c1x + temp1) * xl;
-    temp2 >>= 17;
-    int32_t result_fxp = c0x + (int32_t)temp2;
-    
-    return result_fxp;
-}
-
-void Modf(float x, int32_t& intpart, uint32_t& f_fixed)
-{
-    int32_t xbits = *reinterpret_cast<int32_t*>(&x);
-    int32_t exp = (int32_t)((xbits >> 23) & 0xFF) - 127;
-
-    if (exp < 0)
-    {
-        // Case A: x is in [0.0, 1.0)
-        // The integer part is automatically 0
-        //intpart = 0.0f;
-        intpart = 0;
-        
-        // The entire mantissa belongs to the fraction.
-        // We just restore the implicit 1 and shift it to match the 23-bit fixed-point scale.
-        uint32_t mantissa = xbits & 0x7FFFFF;
-        uint32_t full_mantissa = 0x800000 | mantissa;
-        
-        // Shift right depending on how small the exponent is
-        f_fixed = full_mantissa >> (-exp);
-    }
-    else if (exp >= 23)
-    {
-        // Case B: x is a pure integer or too large to have fractional bits left
-        // We can calculate the integer value directly from the bits
-        uint32_t mantissa = xbits & 0x7FFFFF;
-        uint32_t full_mantissa = 0x800000 | mantissa;
-        
-        intpart = static_cast<int32_t>(full_mantissa << (exp - 23));
-        f_fixed = 0;
-    }
-    else
-    {
-        // Case C: x is in [1.0, 8388608.0), meaning the decimal point splits the mantissa
-        int32_t frac_bits_count = 23 - exp;
-        uint32_t frac_mask = (1U << frac_bits_count) - 1U;
-        
-        // 1. Isolate and align fractional bits for the Q23 result
-        uint32_t frac_bits = xbits & frac_mask;
-        f_fixed = frac_bits << exp;
-        
-        // 2. Isolate integer bits from the mantissa and restore the implicit 1
-        uint32_t mantissa = xbits & 0x7FFFFF;
-        uint32_t full_mantissa = 0x800000 | mantissa;
-        
-        // Shift away the fractional bits to leave only the raw integer value
-        intpart = static_cast<int32_t>(full_mantissa >> frac_bits_count);
-    }
-}
-
 void TestRecpSmallRange()
 {
     auto RecpFullRange = [&](float x, float& max_abs_error)->float
@@ -466,10 +360,6 @@ float SinCosImpl(float z, float& max_abs_error)
     // This avoids "1.0f - zmod2" completely
 //    float ipart2;
 //    float fpart2 = modff(z, &ipart2); // fpart is strictly in [0.0, 1.0)
-    
-    int32_t ipart;
-    uint32_t fpartx; // Q23 format
-    Modf(z, ipart, fpartx);
     //float fpart = fxp24_to_float(fpartx << 1); // << 1 for converting Q23 to Q24
     
     // 3. Get the exact quadrant using the integer part

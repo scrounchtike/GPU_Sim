@@ -1,0 +1,87 @@
+For an ASIC design project, we need to test our FPU transcendental functions algorithms in C++. To do so, we require a C++ function for each mathematical function we wish to implement, along with a tester function that should thoroughly test the algorithm implementations including all edge-cases. The mathematical functions to implement need to work on the full scale of arguments, therefore it will be necessary to implement range-reduction for all mathematical functions we need. The implementations and testing should all be done in the "Special Functions" folder of the project. All test suites need to be run and print an error if an issue occurred; your task is successful if no errors are reported.
+
+Because this is for hardware design, there are a few limitations:
+1. No use of fmod or frexp functions.
+2. No divisions can be used
+3. The approximations must be done using at most 2 multiplications.
+
+The goal of the project is use internal polynomial approximations methods to approximate some transcendental functions.
+(Simply calling std::sin or another implementation is not accepted. We need to test our implementation that will be put into hardware later)
+For all functions to implement, your polynomial approximation should have 64 intervals.
+
+Use function names that are descriptive enough, but it is up to you.
+
+The functions to implement:
+reciprocal
+sqrt
+2^x (exp2)
+log2
+cos
+sin
+1/sqrt
+
+If the coefficients tables don't exist for that function, you need to create it.
+Hardcoded coefficients are not allowed. Sollya is installed.
+
+NOTE: We are only interested in FP32 (fully compliant) implementations for those functions. This includes denormals.
+
+Implementation Functions
+For all those functions, there needs to be a SmallScale function version that takes in an input in a given range for which the algorithm works on all values.
+Then, a FullScale version of the function is created that performs range reduction for all possible inputs (including impossible values like sqrt(-1) that should be caught then)
+For instance : impl_sqrt_smallscale() and impl_sqrt_fullscale().
+impl_FUNC_fullscale() MUST call one and only one time the impl_FUNC_smallscale() function.
+The range of the smallscale() function is dependent on the approximation and coefficients used. Generally it should be around 0 to 2. For example, [1.0:2.0] or [0.5;1.0] etc. 
+(Ofcourse for functions that return early like sqrt(-1), the small scale function will not be called. But we the requirement is just that the call is in the fullscale function, not 
+that it gets called when there is an early exit)
+
+Range-reduction notes
+For sin and cos, the smallscale() function must take in the range [0, 2*pi). 
+
+For outputs that need to be rounded according to IEEE-754 (like sqrt), you may add 1ULP error on top of the existing relative error for that interval. You need to perform the rounding.
+Refer to IEEE-754 for which functions need to be rounded. This 1ULP rule then applies to that function.
+
+Accepted Error
+The error of all those functions is bounded by the method of approximation. If you decide to continue using Sollya minimax coefficients, then the error of the SmallScale functions must
+be below that computed max RELATIVE error FOR THE INTERVAL. 
+For the FullScale versions of the functions, only up to 3x the max relative error (for internal) from the minimax approximation is accepted.
+In other words, the range-reduction step can only introduce 2x the maximum relative error in the range for that mathematical function.
+
+Your functions should never be unstable near 0
+
+Error when the result is near 0
+- Use an hybrid approach
+Use the reported max absolute error for that interval when the result is below 0.0001.
+Just with other requirements, the full-scale range reduction step can introduce at most 2x the maximum absolute error.
+
+
+(The following only applies to functions that round)
+For subtracting absolute 1ULP to the relative error (example for sqrt after rounding step):
+If test pass with relative error -> nothing to do
+If test fails with relative error -> check if 1ULP on the result would have made the result pass. If so, then test passes, otherwise it fails. 
+
+Test Function
+Finally, for every function, you need to write a test function that will compare atleast 50000 values computed against the cmath library (or other library of your choice). Take into
+account the max error from cmath when you compare with it. You can assume 2ULP precision from cmath library.
+Just like above with the 1ULP rule, this needs to be tested only when a test fails since it is more permissive. You can add the 2ULP to the 1ULP if 
+the function was rounded. Then the previous paragraph applies just the same way.
+The same rule applies for subtracting the ULP absolute error
+For sampling: Splitting your tests in 3 sections is sufficient: 10000 denormal tests, 20000 for values under 1.0 (if applicate) and 20000 for values above 1.0
+The test functions need to account for edge-cases like denormals and NaN/INF.
+Make sure the 50000 values to test sufficiently test the full scale of FP32. i.e. enough values under 1.0, enough about 1000 etc, we need the test to be representative of what could be inputted into the function.
+
+It is ok to use the cos table to implement sin. If you believe you need more precision, you may create a new table of coefficients for sin.
+If using the cos table for sin, the same error requirements of cos apply to sin.
+
+For underflows and overflows. They need to be caught. If it is an error depends on how cmath returns. We want our implementations to match cmath.
+
+
+Some functions may already be implemented. You are free to use them, or restart from scratch.
+
+
+Finally, at the end you need to run your test suite. It should print into the console if an error occured. If all
+tests pass, write "SUCCESS". Your job is to make sure your tests report SUCCESS.
+Build the project (you can create a cmake file, no need to use Xcode) and run it in commandline to see if you have errors.
+
+Note about what you can edit : main.cpp, "Special Functions" folder and you can add extra files/libraries outside already existing folders you need for your implementation. eg. a cmake file
+
+Cmake and clang are installed for you to use.
