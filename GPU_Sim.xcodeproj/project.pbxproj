@@ -33,8 +33,6 @@
 		8A9AA8572FAF91670070C981 /* libsollya.8.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libsollya.8.dylib; path = ../../../../opt/local/lib/libsollya.8.dylib; sourceTree = "<group>"; };
 		8A9AA8592FAF919E0070C981 /* libmpfi.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libmpfi.dylib; path = ../../../../opt/local/lib/libmpfi.dylib; sourceTree = "<group>"; };
 		8A9AA85B2FAF91AC0070C981 /* libmpfr.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libmpfr.dylib; path = ../../../../opt/local/lib/libmpfr.dylib; sourceTree = "<group>"; };
-		8A9D6971300C0BBF0078A810 /* example_apple_metal.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = example_apple_metal.xcodeproj; sourceTree = "<group>"; };
-		8A9D6975300C0BBF0078A810 /* example_apple_opengl2.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = example_apple_opengl2.xcodeproj; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -59,6 +57,7 @@
 				imgui/backends/imgui_impl_vulkan.cpp,
 				imgui/backends/imgui_impl_wgpu.cpp,
 				imgui/backends/imgui_impl_win32.cpp,
+				imgui/examples,
 				imgui/examples/example_allegro5/main.cpp,
 				imgui/examples/example_android_opengl3/main.cpp,
 				imgui/examples/example_apple_metal/main.mm,
@@ -126,6 +125,7 @@
 			explicitFolders = (
 				imgui/.github,
 				imgui/docs,
+				imgui/examples,
 				imgui/misc,
 			);
 			path = GPU_Sim;
@@ -174,20 +174,6 @@
 			isa = PBXGroup;
 			children = (
 				8A79E1492F93CEF2002D3A22 /* GPU_Sim */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		8A9D6A11300C0BBF0078A810 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		8A9D6A13300C0BBF0078A810 /* Products */ = {
-			isa = PBXGroup;
-			children = (
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -244,16 +230,6 @@
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 8A79E14A2F93CEF2002D3A22 /* Products */;
 			projectDirPath = "";
-			projectReferences = (
-				{
-					ProductGroup = 8A9D6A11300C0BBF0078A810 /* Products */;
-					ProjectRef = 8A9D6971300C0BBF0078A810 /* example_apple_metal.xcodeproj */;
-				},
-				{
-					ProductGroup = 8A9D6A13300C0BBF0078A810 /* Products */;
-					ProjectRef = 8A9D6975300C0BBF0078A810 /* example_apple_opengl2.xcodeproj */;
-				},
-			);
 			projectRoot = "";
 			targets = (
 				8A79E1482F93CEF2002D3A22 /* GPU_Sim */,
