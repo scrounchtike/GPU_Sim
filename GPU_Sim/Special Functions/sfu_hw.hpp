@@ -5,17 +5,19 @@
 
 #include <cmath>
 
-#define NUM_OPERANDS 6
+#define NUM_OPERANDS 7
 enum class SFU_OP
 {
-    RECIP, EXP2, LOG2, COS, SIN, RECSQRT
+    RECIP, EXP2, LOG2, COS, SIN, RECSQRT, SQRT
 };
 
 namespace SFU_HW
 {
 
-// Recp, exp2, log2, cos, recsqrt1, recsqrt2
-#define NUM_LUTS 6
+// Recp, exp2, log2, cos, recsqrt1, recsqrt2, sqrt1, sqrt2
+#define NUM_LUTS 8
+#define LUT_SQRT1 6 // sqrt on [1,2): even input exponent
+#define LUT_SQRT2 7 // sqrt on [2,4): odd input exponent
 extern int32_t sfu_coefficient_c0fxp[NUM_LUTS][64];
 extern int32_t sfu_coefficient_c1fxp[NUM_LUTS][64];
 extern int32_t sfu_coefficient_c2fxp[NUM_LUTS][64];
@@ -55,6 +57,8 @@ inline float ExecuteSFU_SW(float x, SFU_OP op)
             return sinf(x);
         case SFU_OP::RECSQRT:
             return 1.0f / std::sqrtf(x);
+        case SFU_OP::SQRT:
+            return std::sqrtf(x);
         default:
             return x;
     };

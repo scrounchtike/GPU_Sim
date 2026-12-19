@@ -1,759 +1,305 @@
 #include "fpu.hpp"
 
-#include <cmath>
-#include <cstdint>
-#include <cstdlib>
+#include <bit>
 #include <cassert>
-#include <iostream>
-#include <limits>
+#include <cstdint>
 
-// Helper function to negate the sign bit of a float
-static float NegateF(float b)
+// FP32 software model of the FPU, written like the hardware datapath.
+//
+// One fused multiply-add unit does all the arithmetic, like the FMA pipe of a GPU.
+// Execute() only sets the FMA's input muxes from the opcode:
+//   ADD: a * 1 + b      SUB: a * 1 + (-b)      MUL: a * b + (+-0)      FMA: a * b + c
+// (MUL adds a zero with the product's sign, which leaves the product unchanged in every
+// rounding mode, signed zeros included).
+//
+// The FMA unit is a fixed set of stages that always run, each instantiated once (or once
+// per operand). Predicates only select the inputs of the next stage, and an output mux
+// picks between the rounded result and the special values (NaN, Inf), which are computed
+// in parallel from the operand flags. The FMA rounds with the rounding_mode register.
+//
+// Two converter units handle CVTFI (float to int32) and CVTIF (int32 to float). Their
+// rounding mode comes from the instruction, or from the rounding_mode register (CURRENT).
+// Execute() runs every unit and an output mux picks the result of the requested operation.
+
+typedef unsigned __int128 u128;
+typedef FPU::FPU_ROUNDING Rounding;
+
+const uint32_t SIGN_BIT = 0x80000000;
+const uint32_t INF_BITS = 0x7F800000;      // +Inf
+const uint32_t MAX_FINITE_BITS = 0x7F7FFFFF; // Largest finite value
+const uint32_t QNAN_BITS = 0x7FC00000;     // Canonical quiet NaN
+
+// Sign inverter: flips the sign bit (used by SUB's operand mux and by NEG)
+static float FlipSign(float x)
 {
-    uint32_t fb_rep = *reinterpret_cast<uint32_t*>(&b);
-    fb_rep ^= 0x80000000; // Flip the sign bit
-    return *reinterpret_cast<float*>(&fb_rep);
+    uint32_t bits = std::bit_cast<uint32_t>(x) ^ SIGN_BIT;
+    return std::bit_cast<float>(bits);
 }
 
-bool _isnan(float x)
+// Decoded operand: finite value = sig * 2^exp (integer significand, exponent of its LSB)
+struct Unpacked
 {
-    uint32_t bits = *reinterpret_cast<uint32_t*>(&x);
-    // Exponent all 1s, mantissa not all 0s
-    return ((bits & 0x7F800000) == 0x7F800000) && (bits & 0x007FFFFF);
-}
-bool _isinf(float x)
+    bool sign;
+    uint64_t sig;
+    int exp;
+    bool is_zero;
+    bool is_inf;
+    bool is_nan;
+};
+
+// Operand decoder
+static Unpacked Unpack(float x)
 {
-    uint32_t bits = *reinterpret_cast<uint32_t*>(&x);
-    // Exponent all 1s, mantissa all 0s
-    return ((bits & 0x7F800000) == 0x7F800000) && ((bits & 0x007FFFFF) == 0);
-}
+    uint32_t bits = std::bit_cast<uint32_t>(x);
+    bool sign = bits >> 31;
+    uint32_t biased_exp = (bits >> 23) & 0xFF;
+    uint32_t fraction = bits & 0x7FFFFF;
 
-float MulF(float a, float b)
-{
-    // Handle special values: NaN and Inf
-    if (_isnan(a) || _isnan(b))
-    {
-        uint32_t nan_bits = 0x7FC00000;
-        return *reinterpret_cast<float*>(&nan_bits);
-    }
-    bool isinfa = _isinf(a);
-    bool isinfb = _isinf(b);
-    // Handle Inf * 0 = NaN
-    if ((isinfa && b == 0.0f) || (isinfb && a == 0.0f))
-    {
-        uint32_t nan_bits = 0x7FC00000;
-        return *reinterpret_cast<float*>(&nan_bits);
-    }
-    uint32_t fa_rep = *reinterpret_cast<uint32_t*>(&a);
-    bool sign_a = (fa_rep >> 31) & 0x1;
-    uint32_t fb_rep = *reinterpret_cast<uint32_t*>(&b);
-    bool sign_b = (fb_rep >> 31) & 0x1;
-    bool final_sign = sign_a ^ sign_b;
-    // Handle Inf cases
-    if (isinfa || isinfb)
-    {
-        uint32_t inf_bits = (final_sign << 31) | 0x7F800000;
-        return *reinterpret_cast<float*>(&inf_bits);
-    }
-    
-    int8_t exp_a = (fa_rep >> 23) & 0xFF;
-    uint32_t mantissa_a = (fa_rep & 0x7FFFFF);
-    bool normal_a = (exp_a != 0);
-    int8_t exp_a_unbiased = normal_a ? (exp_a - 127) : -126;
-    if (normal_a)
-        mantissa_a |= 0x800000;
-
-    int8_t exp_b = (fb_rep >> 23) & 0xFF;
-    uint32_t mantissa_b = (fb_rep & 0x7FFFFF);
-    bool normal_b = (exp_b != 0);
-    int8_t exp_b_unbiased = normal_b ? (exp_b - 127) : -126;
-    if (normal_b)
-        mantissa_b |= 0x800000;
-
-    // Perform the multiplication of mantissas and addition of exponents
-    uint64_t mantissa_result = static_cast<uint64_t>(mantissa_a) * static_cast<uint64_t>(mantissa_b);
-    int16_t exp_result = exp_a_unbiased + exp_b_unbiased;
-
-    // Normalize the result
-    if (mantissa_result == 0)
-    {
-        uint32_t zero_bits = (final_sign << 31);
-        return *reinterpret_cast<float*>(&zero_bits);
-    }
-    // Find the position of the highest set bit (should be 47 for normal*normal, less for denormals)
-    int8_t leading_zeros = __builtin_clzll(mantissa_result);
-    int8_t shift = 48 - leading_zeros - 8; // (32-24=8) Position of the highest set bit
-    if (shift < 0)
-        shift = 0;
-    
-    mantissa_result >>= shift;
-    exp_result += (shift - 23);
-
-    // Handle overflow and underflow
-    if (exp_result >= 128)
-    {
-        uint32_t inf_bits = (final_sign << 31) | 0x7F800000;
-        return *reinterpret_cast<float*>(&inf_bits);
-    }
-    else if (exp_result < -126)
-    {
-        // Denormalized result
-        int32_t denorm_shift = (-126 - exp_result); // 9 bits needed
-        if (denorm_shift < 64)
-            mantissa_result >>= denorm_shift;
-        else
-            mantissa_result = 0;
-        exp_result = -126;
-        if (mantissa_result == 0)
-        {
-            uint32_t zero_bits = (final_sign << 31);
-            return *reinterpret_cast<float*>(&zero_bits);
-        }
-    }
-
-    uint32_t result_bits = (final_sign << 31) | ((exp_result + 127) << 23) | (mantissa_result & 0x7FFFFF);
-    return *reinterpret_cast<float*>(&result_bits);
+    Unpacked u;
+    u.sign = sign;
+    u.is_zero = biased_exp == 0 && fraction == 0;
+    u.is_inf = biased_exp == 0xFF && fraction == 0;
+    u.is_nan = biased_exp == 0xFF && fraction != 0;
+    // Denormals have no implicit 1 and share the LSB exponent of the smallest normal
+    u.sig = biased_exp == 0 ? fraction : (fraction | 0x800000);
+    u.exp = biased_exp == 0 ? -149 : (int)biased_exp - 150;
+    return u;
 }
 
-float AddF(float a, float b, int rounding_mode)
+// Leading-one detector: position of the highest set bit + 1 (0 for 0)
+static int BitLength(u128 x)
 {
-    // Handle special values: NaN and Inf
-    if (_isnan(a) || _isnan(b))
+    uint64_t hi = (uint64_t)(x >> 64), lo = (uint64_t)x;
+    return hi ? 128 - __builtin_clzll(hi) : lo ? 64 - __builtin_clzll(lo) : 0;
+}
+
+// Aligner: places sig * 2^exp in a 128-bit window whose bit 0 has exponent window_lsb.
+// Bits shifted out on the right are ORed into bit 0 (sticky bit).
+static u128 Align(uint64_t sig, int exp, int window_lsb)
+{
+    int shift = exp - window_lsb;
+    if (sig == 0)
+        return 0;
+    if (shift >= 0)
+        return (u128)sig << shift;
+    if (shift <= -64)
+        return 1;
+    uint64_t lost = sig & ((1ull << -shift) - 1);
+    return (sig >> -shift) | (lost != 0);
+}
+
+// Rounding decision, shared by the float rounder and the float-to-int converter: whether to
+// add 1 to a truncated value, given its sign, whether it is odd, the bits dropped below it
+// (rem) and half of its LSB (half)
+static bool RoundIncrement(Rounding mode, bool sign, bool odd, u128 rem, u128 half)
+{
+    switch (mode)
     {
-        uint32_t nan_bits = 0x7FC00000;
-        return *reinterpret_cast<float*>(&nan_bits);
+        case Rounding::ROUND_NEAREST_EVEN: return rem > half || (rem == half && odd);
+        case Rounding::ROUND_NEAREST_AWAY: return rem >= half;
+        case Rounding::ROUND_TOWARD_ZERO:  return false;
+        case Rounding::ROUND_UP:           return rem != 0 && !sign;
+        case Rounding::ROUND_DOWN:         return rem != 0 && sign;
     }
-    
-    uint32_t fa_rep = *reinterpret_cast<uint32_t*>(&a);
-    bool sign_a = (fa_rep >> 31) & 0x1;
-    uint32_t fb_rep = *reinterpret_cast<uint32_t*>(&b);
-    bool sign_b = (fb_rep >> 31) & 0x1;
-    
-    // Only return zero if both inputs are zero (bitwise check)
-    if (((fa_rep & 0x7FFFFFFF) == 0) && ((fb_rep & 0x7FFFFFFF) == 0))
-        return 0.0f;
-    
-    bool isinfa = _isinf(a);
-    bool isinfb = _isinf(b);
-    if (isinfa || isinfb)
+    return false;
+}
+
+// Rounder and packer: rounds  mag * 2^exp  (mag < 2^126) to FP32 in the given mode and
+// returns the float's bits. A zero magnitude gives a zero with the given sign.
+static uint32_t RoundAndPack(bool sign, u128 mag, int exp, Rounding mode)
+{
+    // Keep 24 bits from the leading 1, but never go below 2^-149 (the denormal LSB)
+    int normal_lsb = exp + BitLength(mag) - 24;
+    bool denormal = normal_lsb < -149;
+    int lsb = denormal ? -149 : normal_lsb;
+
+    // Number of bits rounded away. The shifter saturates at 127: past that, the bits are all
+    // below half an LSB anyway (mag < 2^126).
+    int shift = lsb - exp;
+    bool shift_saturated = shift > 127;
+    shift = shift_saturated ? 127 : shift;
+
+    uint64_t sig;
+    if (shift <= 0)
+        sig = (uint64_t)(mag << -shift);  // Exact
+    else
     {
-        if (isinfa && isinfb)
-        {
-            if (sign_a ^ sign_b)
-            {
-                uint32_t nan_bits = 0x7FC00000;
-                return *reinterpret_cast<float*>(&nan_bits);
-            }
-            else
-            {
-                return a;
-            }
-        }
-        else
-        {
-            return isinfa ? a : b;
-        }
+        sig = (uint64_t)(mag >> shift);
+        u128 rem = mag & (((u128)1 << shift) - 1);
+        u128 half = (u128)1 << (shift - 1);
+        sig += RoundIncrement(mode, sign, sig & 1, rem, half);
     }
-    
-    int8_t exp_a = (fa_rep >> 23) & 0xFF;
-    uint32_t mantissa_a = (fa_rep & 0x7FFFFF);
-    int8_t exp_a_unbiased;
-    if (exp_a != 0)
+    if (sig == (1u << 24)) // Rounding carried into a 25th bit
     {
-        mantissa_a |= 0x800000;
-        exp_a_unbiased = exp_a - 127;
+        sig >>= 1;
+        lsb++;
+    }
+
+    // Below 2^23 the significand is a denormal (or zero), stored with a zero exponent field
+    uint32_t sign_bit = (uint32_t)sign << 31;
+    uint32_t biased_exp = sig < (1u << 23) ? 0 : lsb + 150;
+    uint32_t packed = sign_bit | (biased_exp << 23) | ((uint32_t)sig & 0x7FFFFF);
+
+    // Overflow: Inf, except when rounding toward zero or away from that Inf (largest finite value)
+    bool overflow = biased_exp >= 255;
+    bool overflow_to_inf = mode == Rounding::ROUND_NEAREST_EVEN || mode == Rounding::ROUND_NEAREST_AWAY
+                        || (mode == Rounding::ROUND_UP && !sign) || (mode == Rounding::ROUND_DOWN && sign);
+    uint32_t overflow_bits = sign_bit | (overflow_to_inf ? INF_BITS : MAX_FINITE_BITS);
+
+    return overflow ? overflow_bits : packed;
+}
+
+// FMA unit: a * b + c with a single rounding
+float FPU::FusedMultiplyAdd(float a, float b, float c) const
+{
+    // ---- Stage 1: decode the three operands ----
+    Unpacked ua = Unpack(a);
+    Unpacked ub = Unpack(b);
+    Unpacked uc = Unpack(c);
+
+    // ---- Stage 2: multiply the significands (exact, up to 48 bits) ----
+    bool product_sign = ua.sign != ub.sign;
+    uint64_t product_sig = ua.sig * ub.sig;
+    int product_exp = ua.exp + ub.exp;
+
+    // ---- Stage 3: align product and addend ----
+    // The window puts the larger term's leading bit at bit 124. The smaller term keeps at
+    // least 76 bits below it; anything shifted further out only matters as a sticky bit.
+    // A zero term gets a very low exponent so it never sets the window.
+    const int zero_top = -1000;
+    int product_top = product_sig != 0 ? product_exp + BitLength(product_sig) : zero_top;
+    int addend_top = uc.sig != 0 ? uc.exp + BitLength(uc.sig) : zero_top;
+    bool product_larger = product_top >= addend_top;
+    int window_lsb = (product_larger ? product_top : addend_top) - 124;
+
+    u128 x = Align(product_sig, product_exp, window_lsb);
+    u128 y = Align(uc.sig, uc.exp, window_lsb);
+
+    // ---- Stage 4: add or subtract the magnitudes ----
+    bool subtract = product_sign != uc.sign;
+    u128 sum = x + y;
+    u128 difference = x >= y ? x - y : y - x;
+    u128 mag = subtract ? difference : sum;
+
+    // Sign: the product's when adding or when it is larger, the addend's when it is larger.
+    // Exact cancellation (x == y while subtracting) gives +0, or -0 when rounding down.
+    bool sign = !subtract ? product_sign
+              : x > y     ? product_sign
+              : x < y     ? uc.sign
+              :             rounding_mode == Rounding::ROUND_DOWN;
+
+    // ---- Stage 5: round and pack ----
+    uint32_t rounded = RoundAndPack(sign, mag, window_lsb, rounding_mode);
+
+    // ---- Special values, from the operand flags (in parallel with stages 2-5) ----
+    bool product_inf = ua.is_inf || ub.is_inf;
+    bool invalid = ua.is_nan || ub.is_nan || uc.is_nan                       // NaN operand
+                || (ua.is_inf && ub.is_zero) || (ub.is_inf && ua.is_zero)    // Inf * 0
+                || (product_inf && uc.is_inf && product_sign != uc.sign);    // Inf - Inf
+    bool infinite = product_inf || uc.is_inf;
+    bool infinite_sign = product_inf ? product_sign : uc.sign;
+
+    uint32_t infinite_bits = ((uint32_t)infinite_sign << 31) | INF_BITS;
+
+    // ---- Output mux ----
+    uint32_t result = invalid  ? QNAN_BITS
+                    : infinite ? infinite_bits
+                    :            rounded;
+    return std::bit_cast<float>(result);
+}
+
+// Float-to-int converter: rounds a to an integer in the given mode and saturates to the
+// int32 range. NaN converts to 0.
+static int32_t FloatToInt(float a, Rounding mode)
+{
+    Unpacked u = Unpack(a);
+
+    // Integer magnitude: shift the significand so its LSB has exponent 0, rounding the bits
+    // shifted out. Large values only need to stay large enough to saturate, and past 100 bits
+    // the shifted-out bits are all below half anyway.
+    u128 mag;
+    if (u.exp >= 0)
+    {
+        bool shift_saturated = u.exp > 64;
+        mag = (u128)u.sig << (shift_saturated ? 64 : u.exp);
     }
     else
     {
-        exp_a_unbiased = -126;
+        bool shift_saturated = -u.exp > 100;
+        int shift = shift_saturated ? 100 : -u.exp;
+        mag = (u128)u.sig >> shift;
+        u128 rem = (u128)u.sig & (((u128)1 << shift) - 1);
+        u128 half = (u128)1 << (shift - 1);
+        mag += RoundIncrement(mode, u.sign, mag & 1, rem, half);
     }
-    
-    int8_t exp_b = (fb_rep >> 23) & 0xFF;
-    uint32_t mantissa_b = (fb_rep & 0x7FFFFF);
-    int8_t exp_b_unbiased;
-    if (exp_b != 0)
-    {
-        mantissa_b |= 0x800000;
-        exp_b_unbiased = exp_b - 127;
-    }
-    else
-    {
-        exp_b_unbiased = -126;
-    }
-    
-    int32_t exp_diff = exp_a_unbiased - exp_b_unbiased; // 9 bits needed
-    
-    int alignment_shift = exp_diff >= 0 ? exp_diff : -exp_diff;
-    int8_t exp_result = exp_diff >= 0 ? exp_a_unbiased : exp_b_unbiased;
-    
-    uint32_t wide_ma = mantissa_a << 3;
-    uint32_t wide_mb = mantissa_b << 3;
-    uint32_t mant1 = exp_diff >= 0 ? wide_ma : wide_mb;
-    uint32_t mant2 = exp_diff >= 0 ? wide_mb : wide_ma;
-    bool sign1 = exp_diff >= 0 ? sign_a : sign_b;
-    bool sign2 = exp_diff >= 0 ? sign_b : sign_a;
-    
-    uint8_t sticky = 0;
-    if (alignment_shift > 3)
-    {
-        if ((mant2 & ((1ULL << alignment_shift) - 1)) != 0)
-        {
-            sticky = 1;
-        }
-    }
-    if (alignment_shift >= 31)
-    {
-        mant2 = 0;
-    }
-    else
-    {
-        mant2 >>= alignment_shift;
-    }
-    if (sticky)
-        mant2 |= 1;
-    
-    uint32_t mantissa_result;
-    uint32_t wide_sum;
-    
-    bool sign_result;
-    if ((sign_a ^ sign_b) == 0)
-    {
-        wide_sum = mant1 + mant2;
-        sign_result = sign1;
-    }
-    else
-    {
-        if (mant1 >= mant2)
-        {
-            wide_sum = mant1 - mant2;
-            sign_result = sign1;
-        }
-        else
-        {
-            wide_sum = mant2 - mant1;
-            sign_result = sign2;
-        }
-    }
-    
-    if (wide_sum & (1 << 27)) // Overflow (25th bit + 3 extra bits = 28 bits)
-    {
-        wide_sum >>= 1;
-        exp_result++;
-    }
-    else
-    {
-        int leadzeros = __builtin_clz(wide_sum);
-        int shift_norm = leadzeros - 5; // 5 because we want the leading bit at bit 24 (+3) (32-24-3=5)
-        if (shift_norm > 0 && exp_result > -126)
-        {
-            wide_sum <<= shift_norm;
-            exp_result -= shift_norm;
-        }
-    }
-    
-    mantissa_result = (wide_sum >> 3);
-    bool G = (wide_sum >> 2) & 1;
-    bool R = (wide_sum >> 1) & 1;
-    bool S = (wide_sum & 1); // Sticky bit stays sticky!
-    
-    bool round_up = false;
-    switch (rounding_mode)
-    {
-        default:
-        case (int)FPU::FPU_ROUNDING::ROUND_NEAREST_EVEN:
-            if (G & (R | S | (mantissa_result & 1)))
-                round_up = true;
-            break;
 
-        case (int)FPU::FPU_ROUNDING::ROUND_NEAREST_AWAY:
-            if (G)
-                round_up = true; // Tie (100) always rounds up here
-            break;
+    // Saturation to [INT32_MIN, INT32_MAX]
+    bool out_of_range = u.is_inf || (u.sign ? mag > 0x80000000u : mag > 0x7FFFFFFFu);
+    uint32_t saturated = u.sign ? 0x80000000u : 0x7FFFFFFFu;
 
-        case (int)FPU::FPU_ROUNDING::ROUND_TOWARD_ZERO:
-            round_up = false; // Always truncate
-            break;
-    }
-    
-    if (round_up)
-    {
-        mantissa_result += 1;
+    // Two's complement of the low 32 bits (only used when in range)
+    uint32_t low = (uint32_t)mag;
+    uint32_t value = u.sign ? 0u - low : low;
 
-        // Check for overflow: if the 24-bit mantissa overflows into the 25th bit
-        // (e.g., 0xFFFFFF + 1 = 0x1000000), we must re-normalize.
-        if (mantissa_result & (1 << 24))
-        {
-            mantissa_result >>= 1;
-            exp_result++;
-        }
-    }
-    
-    // --- Updated denormal and normal result handling ---
-    if (exp_result <= -126)
-    {
-        // Denormal result: shift mantissa to denormal range and pack
-        int shift = (-126 - exp_result);
-        if (shift < 32)
-        {
-            mantissa_result = mantissa_result >> shift;
-        }
-        else
-        {
-            mantissa_result = 0; // Ensure mantissa is zero if shift exceeds range
-        }
-        exp_result = -126; // Ensure exponent is clamped to denormal range
-
-        // If mantissa overflows into normal range after shift, normalize
-        if (mantissa_result & (1 << 23))
-        {
-            mantissa_result >>= 1;
-            exp_result++;
-        }
-        if (exp_result > -126)
-        {
-            // Now normal
-            int leadzeros = __builtin_clz(mantissa_result);
-            int shift_norm = leadzeros - 8; // (32-24=8) 24 because includes implicit 1 after 23 bit mantissa (if normal it should be there and is expected)
-            if (shift_norm > 0)
-            {
-                mantissa_result <<= shift_norm;
-                exp_result -= shift_norm;
-            }
-            mantissa_result &= 0x7FFFFF;
-        }
-        else
-        {
-            // Still denormal
-            exp_result = -127;
-        }
-    }
-    
-    mantissa_result &= 0x7FFFFF;
-    uint32_t fres_recombined = (sign_result << 31) | (((uint32_t)(exp_result + 127)) << 23) | mantissa_result;
-    float result = *reinterpret_cast<float*>(&fres_recombined);
-    return result;
+    // ---- Output mux ----
+    uint32_t result = u.is_nan     ? 0
+                    : out_of_range ? saturated
+                    :                value;
+    return std::bit_cast<int32_t>(result);
 }
 
-float FMA(float a, float b, float c)
+// Int-to-float converter: rounds the int32 value to a float in the given mode
+static float IntToFloat(int32_t i, Rounding mode)
 {
-    uint32_t fa_rep = *reinterpret_cast<uint32_t*>(&a);
-    bool sign_a = (fa_rep >> 31) & 0x1;
-    uint32_t fb_rep = *reinterpret_cast<uint32_t*>(&b);
-    bool sign_b = (fb_rep >> 31) & 0x1;
-    uint32_t fc_rep = *reinterpret_cast<uint32_t*>(&c);
-    bool sign_c = (fc_rep >> 31) & 0x1;
-    
-    bool mult_sign = sign_a ^ sign_b;
-    // Handle Inf cases
-//    if (isinfa || isinfb)
-//    {
-//        uint32_t inf_bits = (final_sign << 31) | 0x7F800000;
-//        return *reinterpret_cast<float*>(&inf_bits);
-//    }
-    
-    int8_t exp_a = (fa_rep >> 23) & 0xFF;
-    uint32_t mantissa_a = (fa_rep & 0x7FFFFF);
-    bool normal_a = (exp_a != 0);
-    int8_t exp_a_unbiased = normal_a ? (exp_a - 127) : -126;
-    if (normal_a)
-        mantissa_a |= 0x800000;
-
-    int8_t exp_b = (fb_rep >> 23) & 0xFF;
-    uint32_t mantissa_b = (fb_rep & 0x7FFFFF);
-    bool normal_b = (exp_b != 0);
-    int8_t exp_b_unbiased = normal_b ? (exp_b - 127) : -126;
-    if (normal_b)
-        mantissa_b |= 0x800000;
-    
-    int8_t exp_c = (fc_rep >> 23) & 0xFF;
-    uint32_t mantissa_c = (fc_rep & 0x7FFFFF);
-    bool normal_c = (exp_c != 0);
-    int8_t exp_c_unbiased = normal_c ? (exp_c - 127) : -126;
-    if (normal_c)
-        mantissa_c |= 0x800000;
-
-    // Perform the multiplication of mantissas and addition of exponents
-    uint64_t mantissa_result = static_cast<uint64_t>(mantissa_a) * static_cast<uint64_t>(mantissa_b);
-    int16_t exp_result = exp_a_unbiased + exp_b_unbiased;
-    
-    if (mantissa_result == 0)
-    {
-        //uint32_t zero_bits = (mult_sign << 31);
-        //return *reinterpret_cast<float*>(&zero_bits);
-        return c;
-    }
-    
-    if (exp_result >= 128)
-    {
-        uint32_t inf_bits = (mult_sign << 31) | 0x7F800000;
-        return *reinterpret_cast<float*>(&inf_bits);
-    }
-    else if (exp_result < -126)
-    {
-        // Denormalized result
-        int32_t denorm_shift = (-126 - exp_result); // 9 bits needed
-        if (denorm_shift < 64)
-            mantissa_result >>= denorm_shift;
-        else
-            mantissa_result = 0;
-        exp_result = -126;
-        if (mantissa_result == 0)
-        {
-            uint32_t zero_bits = (mult_sign << 31);
-            return *reinterpret_cast<float*>(&zero_bits);
-        }
-    }
-    
-    uint64_t radix24_mult = (uint64_t)(mantissa_result >> 21); // Wide format for adding
-    int32_t exp_result2 = exp_result;// + 21;
-    //mantissa_result = radix24_mult;
-    
-    uint64_t mant_c_ext = (uint64_t)mantissa_c << 2; // Extend to wide
-    
-    int exp_diff = exp_result2 - exp_c_unbiased;
-    
-
-    if (exp_diff > 0)
-    {
-        if (exp_diff < 48)
-            mant_c_ext >>= exp_diff;
-        else
-            mant_c_ext = 0;
-    }
-    else if (exp_diff < 0)
-    {
-        if (-exp_diff < 48)
-            radix24_mult >>= (-exp_diff);
-        else
-            radix24_mult = 0;
-        exp_result2 += exp_diff;
-    }
-    
-    uint64_t wide_sum;
-    bool sign_result;
-    if ((mult_sign ^ sign_c) == 0)
-    {
-        wide_sum = radix24_mult + mant_c_ext;
-        sign_result = mult_sign;
-    }
-    else
-    {
-        if (radix24_mult >= mant_c_ext)
-        {
-            wide_sum = radix24_mult - mant_c_ext;
-            sign_result = mult_sign;
-        }
-        else
-        {
-            wide_sum = mant_c_ext - radix24_mult;
-            sign_result = sign_c;
-        }
-    }
-    
-    exp_result2 += 21;
-    
-    if (wide_sum & (1 << 27))
-    { // Overflow (25th bit + 3 extra bits = 28 bits)
-        wide_sum >>= 1;
-        exp_result2++;
-    }
-    else
-    {
-//        int leadzeros = __builtin_clz((uint32_t)wide_sum);
-//        int shift_norm = leadzeros - 5; // 5 because we want the leading bit at bit 24 (+3) (32-24-3=5)
-//        if (shift_norm > 0 && exp_result2 > -126)
-//        {
-//            wide_sum <<= shift_norm;
-//            exp_result2 -= shift_norm;
-//        }
-    }
-    
-    //wide_sum >>= 3;
-    
-    
-    
-    radix24_mult = wide_sum;
-    
-    // Find the position of the highest set bit (should be 47 for normal*normal, less for denormals)
-    int32_t leading_zeros2 = __builtin_clzll((uint64_t)radix24_mult);
-    int32_t shift2 = 48 - leading_zeros2 - 8;
-    
-    int32_t leading_zeros = __builtin_clzll(mantissa_result);
-    int32_t shift = 48 - leading_zeros - 8; // (32-24=8) Position of the highest set bit
-    if (shift < 0)
-        shift = 0;
-    if (shift2 < 0)
-        shift2 = 0;
-    
-    mantissa_result >>= shift;
-    exp_result += (shift - 23);
-    
-    radix24_mult >>= shift2;
-    exp_result2 += (shift2 - 23);
-    
-    
-    mantissa_result = radix24_mult;
-    exp_result = exp_result2;
-    
-
-    // Handle overflow and underflow
-    if (exp_result >= 128)
-    {
-        uint32_t inf_bits = (mult_sign << 31) | 0x7F800000;
-        return *reinterpret_cast<float*>(&inf_bits);
-    }
-    else if (exp_result < -126)
-    {
-        // Denormalized result
-        int32_t denorm_shift = (-126 - exp_result); // 9 bits needed
-        if (denorm_shift < 64)
-            mantissa_result >>= denorm_shift;
-        else
-            mantissa_result = 0;
-        exp_result = -126;
-        if (mantissa_result == 0)
-        {
-            uint32_t zero_bits = (mult_sign << 31);
-            return *reinterpret_cast<float*>(&zero_bits);
-        }
-    }
-
-    uint32_t result_bits = (mult_sign << 31) | ((exp_result + 127) << 23) | (mantissa_result & 0x7FFFFF);
-    return *reinterpret_cast<float*>(&result_bits);
+    bool sign = i < 0;
+    u128 mag = sign ? (u128)(-(int64_t)i) : (u128)i;
+    uint32_t bits = RoundAndPack(sign, mag, 0, mode);
+    return std::bit_cast<float>(bits);
 }
 
-float FPU::Execute(float a, float b, FPU_OP operation, float c)
+float FPU::Execute(float a, float b, FPU_OP operation, float c, FPU_CONVERT convert)
 {
-    switch (operation)
-    {
-        case FPU_OP::ADD:
-            return AddF(a, b, 0);
-        case FPU_OP::SUB:
-            return AddF(a, NegateF(b), 0);
-        case FPU_OP::MUL:
-            return MulF(a, b);
-        case FPU_OP::FMA:
-            return FMA(a, b, c); // FMA with c = 0.0f for simplicity
-    }
-    assert(false && "Invalid FPU operation");
-    return 0.0f;
-}
+    assert(operation >= FPU_OP::ADD && operation <= FPU_OP::CVTIF && "Invalid FPU operation");
 
-void FPUTest()
-{
-    FPU fpu;
-    // Test suite to test our FPU Add implementation
-    // Random floats to add
-    for (int i = 0; i < 100000; ++i)
-    {
-        float testa = (std::rand() / (float)RAND_MAX) * 5e9f;
-        float testb = (std::rand() / (float)RAND_MAX) * 5e9f;
-        
-        float expected = testa + testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::ADD);
-        
-        // Check the relative error of result
-        if (std::abs(expected - result) > 1e-5f * std::abs(expected))
-        {
-            std::cerr << "Test failed: " << testa << " + " << testb << " = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    for (int i = 0; i < 10000; ++i)
-    {
-        // Generate true denormal values: exponent = 0, random nonzero mantissa
-        uint32_t mantissa_a = (std::rand() & 0x7FFFFF) + 1; // 1 to 0x7FFFFF
-        uint32_t mantissa_b = (std::rand() & 0x7FFFFF) + 1;
-        uint32_t bits_a = mantissa_a; // sign=0, exp=0, mantissa
-        uint32_t bits_b = mantissa_b;
-        float testa = *reinterpret_cast<float*>(&bits_a);
-        float testb = *reinterpret_cast<float*>(&bits_b);
-        float expected = testa + testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::ADD);
-        if (std::abs(expected - result) > 1e-5f * std::abs(expected))
-        {
-            std::cerr << "Test failed: " << testa << " + " << testb << " = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    // Test ADD normal + denormal
-    for (int i = 0; i < 10000; ++i)
-    {
-        // Generate 1 denormal values: exponent = 0, random nonzero mantissa
-        uint32_t mantissa_a = (std::rand() & 0x7FFFFF) + 1; // 1 to 0x7FFFFF
-        uint32_t bits_a = mantissa_a; // sign=0, exp=0, mantissa
-        float testa = *reinterpret_cast<float*>(&bits_a);
-        float testb = (std::rand() / (float)RAND_MAX) * 5e9f;
-        float expected = testa + testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::ADD);
-        if (std::abs(expected - result) > 1e-4f * std::abs(expected))
-        {
-            std::cerr << "Test failed: " << testa << " + " << testb << " = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    // Special value tests for ADD
-    assert(std::isnan(fpu.Execute(NAN, NAN, FPU::FPU_OP::ADD)));
-    assert(std::isnan(fpu.Execute(INFINITY, -INFINITY, FPU::FPU_OP::ADD)));
-    assert(std::isnan(fpu.Execute(-INFINITY, INFINITY, FPU::FPU_OP::ADD)));
-    assert(fpu.Execute(INFINITY, INFINITY, FPU::FPU_OP::ADD) == INFINITY);
-    assert(fpu.Execute(-INFINITY, -INFINITY, FPU::FPU_OP::ADD) == -INFINITY);
-    assert(fpu.Execute(INFINITY, 1.0f, FPU::FPU_OP::ADD) == INFINITY);
-    assert(fpu.Execute(-INFINITY, 1.0f, FPU::FPU_OP::ADD) == -INFINITY);
-    assert(fpu.Execute(1.0f, INFINITY, FPU::FPU_OP::ADD) == INFINITY);
-    assert(fpu.Execute(1.0f, -INFINITY, FPU::FPU_OP::ADD) == -INFINITY);
-    assert(std::isnan(fpu.Execute(NAN, 1.0f, FPU::FPU_OP::ADD)));
-    assert(std::isnan(fpu.Execute(1.0f, NAN, FPU::FPU_OP::ADD)));
-    
-    for (int i = 0; i < 100000; ++i)
-    {
-        float testa = (std::rand() / (float)RAND_MAX) * 5e9f;
-        float testb = (std::rand() / (float)RAND_MAX) * 5e9f;
-        
-        float expected = testa - testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::SUB);
-        
-        if (std::abs(expected - result) > 1e-4f * std::abs(expected)) // Allow for some floating point error
-        {
-            std::cerr << "Test failed: " << testa << " - " << testb << " = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    for (int i = 0; i < 10000; ++i)
-    {
-        // Generate true denormal values: exponent = 0, random nonzero mantissa
-        uint32_t mantissa_a = (std::rand() & 0x7FFFFF) + 1; // 1 to 0x7FFFFF
-        uint32_t mantissa_b = (std::rand() & 0x7FFFFF) + 1;
-        uint32_t bits_a = mantissa_a; // sign=0, exp=0, mantissa
-        uint32_t bits_b = mantissa_b; // sign=0, exp=0, mantissa
-        float testa = *reinterpret_cast<float*>(&bits_a);
-        float testb = *reinterpret_cast<float*>(&bits_b);
-        float expected = testa - testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::SUB);
-        if (std::abs(expected - result) > 1e-5f * std::abs(expected))
-        {
-            std::cerr << "Test failed: " << testa << " - (" << testb << ") = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    // Test SUB 1 denormal - 1 normal
-    for (int i = 0; i < 10000; ++i)
-    {
-        // Generate 1 denormal values: exponent = 0, random nonzero mantissa
-        uint32_t mantissa_a = (std::rand() & 0x7FFFFF) + 1; // 1 to 0x7FFFFF
-        uint32_t bits_a = mantissa_a; // sign=0, exp=0, mantissa
-        float testa = *reinterpret_cast<float*>(&bits_a);
-        float testb = (std::rand() / (float)RAND_MAX) * 5e9f;
-        float expected = testa - testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::SUB);
-        if (std::abs(expected - result) > 1e-4f * std::abs(expected))
-        {
-            std::cerr << "Test failed: " << testa << " - (" << testb << ") = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    // Special value tests for SUB
-    assert(std::isnan(fpu.Execute(NAN, NAN, FPU::FPU_OP::SUB)));
-    assert(std::isnan(fpu.Execute(INFINITY, INFINITY, FPU::FPU_OP::SUB)));
-    assert(std::isnan(fpu.Execute(-INFINITY, -INFINITY, FPU::FPU_OP::SUB)));
-    assert(fpu.Execute(INFINITY, -INFINITY, FPU::FPU_OP::SUB) == INFINITY);
-    assert(fpu.Execute(-INFINITY, INFINITY, FPU::FPU_OP::SUB) == -INFINITY);
-    assert(fpu.Execute(INFINITY, 1.0f, FPU::FPU_OP::SUB) == INFINITY);
-    assert(fpu.Execute(-INFINITY, 1.0f, FPU::FPU_OP::SUB) == -INFINITY);
-    assert(fpu.Execute(1.0f, INFINITY, FPU::FPU_OP::SUB) == -INFINITY);
-    assert(fpu.Execute(1.0f, -INFINITY, FPU::FPU_OP::SUB) == INFINITY);
-    assert(std::isnan(fpu.Execute(NAN, 1.0f, FPU::FPU_OP::SUB)));
-    assert(std::isnan(fpu.Execute(1.0f, NAN, FPU::FPU_OP::SUB)));
-    
-    
-    
-    
-    // Testing multiplication
-    for (int i = 0; i < 100000; ++i)
-    {
-        float testa = (std::rand() / (float)RAND_MAX) * 5e9f;
-        float testb = (std::rand() / (float)RAND_MAX) * 5e9f;
-        
-        float expected = testa * testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::MUL);
-        
-        if (std::abs(expected - result) > 1e-4f * std::abs(expected)) // Allow for some floating point error
-        {
-            std::cerr << "Test failed: " << testa << " * " << testb << " = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    // Test 1 denormal multiplication
-    {
-        uint32_t mantissa_a = (std::rand() & 0x7FFFFF) + 1; // 1 to 0x7FFFFF
-        uint32_t mantissa_b = (std::rand() & 0x7FFFFF) + 1;
-        uint32_t bits_a = mantissa_a; // sign=0, exp=0, mantissa
-        uint32_t bits_b = mantissa_b; // sign=0, exp=0, mantissa
-        float testa = *reinterpret_cast<float*>(&bits_a);
-        float testb = *reinterpret_cast<float*>(&bits_b);
-        float expected = testa * testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::MUL);
-        assert(result == expected && result == 0.0f); // Multiplying two denormals should underflow to zero
-    }
-    for (int i = 0; i < 10000; ++i)
-    {
-        // Generate 1 denormal values: exponent = 0, random nonzero mantissa
-        uint32_t mantissa_a = (std::rand() & 0x7FFFFF) + 1; // 1 to 0x7FFFFF
-        uint32_t bits_a = mantissa_a; // sign=0, exp=0, mantissa
-        float testa = *reinterpret_cast<float*>(&bits_a);
-        float testb = (std::rand() / (float)RAND_MAX) * 5e9f;
-        float expected = testa * testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::MUL);
-        if (std::abs(expected - result) > 1e-4f * std::abs(expected))
-        {
-            std::cerr << "Test failed: " << testa << " * (" << testb << ") = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    // Special value tests for MUL
-    assert(std::isnan(fpu.Execute(INFINITY, 0.0f, FPU::FPU_OP::MUL)));
-    assert(std::isnan(fpu.Execute(0.0f, INFINITY, FPU::FPU_OP::MUL)));
-    assert(std::isnan(fpu.Execute(-INFINITY, 0.0f, FPU::FPU_OP::MUL)));
-    assert(std::isnan(fpu.Execute(0.0f, -INFINITY, FPU::FPU_OP::MUL)));
-    assert(fpu.Execute(INFINITY, 1.0f, FPU::FPU_OP::MUL) == INFINITY);
-    assert(fpu.Execute(1.0f, INFINITY, FPU::FPU_OP::MUL) == INFINITY);
-    assert(fpu.Execute(-INFINITY, 1.0f, FPU::FPU_OP::MUL) == -INFINITY);
-    assert(fpu.Execute(1.0f, -INFINITY, FPU::FPU_OP::MUL) == -INFINITY);
-    assert(std::isnan(fpu.Execute(NAN, 1.0f, FPU::FPU_OP::MUL)));
-    assert(std::isnan(fpu.Execute(1.0f, NAN, FPU::FPU_OP::MUL)));
-    
-    
-    // Random floats to FMA
-    for (int i = 0; i < 100000; ++i)
-    {
-        float testa = (std::rand() / (float)RAND_MAX) * 5e4f;
-        float testb = (std::rand() / (float)RAND_MAX) * 5e4f;
-        // float testc = (std::rand() / (float)RAND_MAX) * 5e9f;
-        float testc = 10000.0f;
-        float expected = testa * testb + testc;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::FMA, testc);
-        
-        // Check the relative error of result
-        if (std::abs(expected - result) > 1e-5f * std::abs(expected))
-        {
-            std::cerr << "Test failed: " << testa << " * " << testb << " + " << testc << " = " << expected << ", got " << result << std::endl;
-            assert(false);
-        }
-    }
-    for (int i = 0; i < 100000; ++i)
-    {
-        // Generate 1 denormal values: exponent = 0, random nonzero mantissa
-        uint32_t mantissa_a = (std::rand() & 0x7FFFFF) + 1; // 1 to 0x7FFFFF
-        uint32_t bits_a = mantissa_a; // sign=0, exp=0, mantissa
-        float testa = *reinterpret_cast<float*>(&bits_a);
-        float testb = (std::rand() / (float)RAND_MAX) * 5e4f;
-        float expected = testa * testb;
-        float result = fpu.Execute(testa, testb, FPU::FPU_OP::FMA, 0.0f);
-        if (std::abs(expected - result) > 1e-4f * std::abs(expected))
-        {
-            std::cerr << "Test failed: " << testa << " * (" << testb << ") = " << expected << ", got " << result << std::endl;
-            assert(false);
-            //i = i - 1;
-        }
-    }
+    uint32_t a_bits = std::bit_cast<uint32_t>(a);
+    uint32_t b_bits = std::bit_cast<uint32_t>(b);
+
+    // ---- FMA input muxes ----
+    bool uses_product = operation == FPU_OP::MUL || operation == FPU_OP::FMA;
+    uint32_t product_signed_zero_bits = (a_bits ^ b_bits) & SIGN_BIT;  // Zero with the sign of a * b
+    float product_signed_zero = std::bit_cast<float>(product_signed_zero_bits);
+    float fma_a = a;
+    float fma_b = uses_product ? b : 1.0f;
+    float fma_c = operation == FPU_OP::ADD ? b
+                : operation == FPU_OP::SUB ? FlipSign(b)
+                : operation == FPU_OP::FMA ? c
+                :                            product_signed_zero;  // MUL (and unused for the others)
+
+    float fma_result = FusedMultiplyAdd(fma_a, fma_b, fma_c);
+
+    // ---- Converters: rounding mode from the instruction, or the rounding_mode register ----
+    Rounding convert_mode = convert == FPU_CONVERT::RINT  ? Rounding::ROUND_NEAREST_EVEN
+                          : convert == FPU_CONVERT::ROUND ? Rounding::ROUND_NEAREST_AWAY
+                          : convert == FPU_CONVERT::TRUNC ? Rounding::ROUND_TOWARD_ZERO
+                          : convert == FPU_CONVERT::FLOOR ? Rounding::ROUND_DOWN
+                          : convert == FPU_CONVERT::CEIL  ? Rounding::ROUND_UP
+                          :                                 rounding_mode;  // CURRENT
+
+    int32_t a_int = std::bit_cast<int32_t>(a);
+    float cvtif_result = IntToFloat(a_int, convert_mode);
+
+    int32_t cvtfi_int = FloatToInt(a, convert_mode);
+    float cvtfi_result = std::bit_cast<float>(cvtfi_int);  // The int32's bits
+
+    // NEG and ABS only change the sign bit
+    float neg_result = FlipSign(a);
+    uint32_t abs_bits = a_bits & ~SIGN_BIT;
+    float abs_result = std::bit_cast<float>(abs_bits);
+
+    // ---- Output mux ----
+    return operation == FPU_OP::NEG   ? neg_result
+         : operation == FPU_OP::ABS   ? abs_result
+         : operation == FPU_OP::CVTFI ? cvtfi_result
+         : operation == FPU_OP::CVTIF ? cvtif_result
+         :                              fma_result;
 }

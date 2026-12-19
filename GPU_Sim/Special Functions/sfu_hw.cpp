@@ -64,22 +64,23 @@ FloatParts DecomposeFloat(float x)
 
 int32_t approx(int32_t xl, int32_t c0x, int32_t c1x, int32_t c2x)
 {
-    int64_t temp1 = (int64_t)c2x * xl;
-    temp1 >>= 17;
-    int64_t temp2 = ((int64_t)c1x + temp1) * xl;
-    temp2 >>= 17;
-    int32_t result_fxp = c0x + (int32_t)temp2;
+    using namespace SFU;
+    // Horner: a0 + (a1 + a2 * t) * t, with t = xl * 2^-17. Each product is one 27 x 18 multiplier.
+    const int shift1 = FXP_C2_FRAC + FXP_XL_BITS - FXP_C1_FRAC;      // a2 * t -> a1's format
+    const int shift2 = FXP_C1_FRAC + FXP_XL_BITS - FXP_RESULT_FRAC;  // sum -> 24 fraction bits
     
-    return result_fxp;
+    int64_t product1 = (int64_t)c2x * xl;                                  // Multiplier 1
+    int64_t inner = c1x + ((product1 + ((int64_t)1 << (shift1 - 1))) >> shift1);  // Rounded, fits 27 bits
+    int64_t product2 = inner * xl;                                         // Multiplier 2
+    int64_t sum = ((int64_t)c0x << (FXP_C1_FRAC + FXP_XL_BITS - FXP_C0_FRAC)) + product2;
+    return (int32_t)((sum + ((int64_t)1 << (shift2 - 1))) >> shift2);      // Rounded to 24 fraction bits
 }
 
-void LookupTablesOp(uint32_t index, SFU_OP op, int32_t& c0x, int32_t& c1x, int32_t& c2x)
+void LookupTablesOp(uint32_t index, int32_t lut, int32_t& c0x, int32_t& c1x, int32_t& c2x)
 {
-    int32_t op_idx = (int32_t)op;
-    
-    c0x = sfu_coefficient_c0fxp[op_idx][index];
-    c1x = sfu_coefficient_c1fxp[op_idx][index];
-    c2x = sfu_coefficient_c2fxp[op_idx][index];
+    c0x = sfu_coefficient_c0fxp[lut][index];
+    c1x = sfu_coefficient_c1fxp[lut][index];
+    c2x = sfu_coefficient_c2fxp[lut][index];
 }
 
 void Modf(float x, int32_t& intpart, uint32_t& f_fixed)
@@ -153,25 +154,30 @@ enum class SR
     PINF,
     NINF,
     NANF,
+    SZERO, // Zero with the input's sign
+    SINF,  // Inf with the input's sign
     
     NUM_SPECIAL_RETURNS
 };
 
+// Denormal inputs are treated as zeros of the same sign (flush to zero)
 SR SpecialReturnsTable[NUM_OPERANDS][(int)ArgTypes::NUM_ARG_TYPE] =
 {
 // -  ZERO      POSI        NEGA        PINF        NINF        NANF        POSDNORM    NEGDNORM
-    // RECIP
-    { SR::PINF, SR::VALF,   SR::VALF,   SR::ZERO,   SR::ZERO,   SR::NANF,   SR::PINF,   SR::NINF },
-    // EXP2
-    { SR::ONEF, SR::VALF,   SR::VALF,   SR::PINF,   SR::ZERO,   SR::NANF,   SR::ONEF,   SR::ONEF },
-    // LOG2
-    { SR::NINF, SR::VALF,   SR::NANF,   SR::PINF,   SR::NANF,   SR::NANF,   SR::NANF,   SR::NANF },
-    // COS
-    { SR::ONEF, SR::VALF,   SR::VALF,   SR::NANF,   SR::NANF,   SR::NANF,   SR::ONEF,   SR::ONEF },
-    // SIN
-    { SR::ZERO, SR::VALF,   SR::VALF,   SR::NANF,   SR::NANF,   SR::NANF,   SR::ZERO,   SR::ZERO },
-    // RECSQRT
-    { SR::PINF, SR::VALF,   SR::NANF,   SR::ZERO,   SR::NANF,   SR::NANF,   SR::NANF,   SR::NANF }
+    // RECIP: 1/±0 = ±Inf, 1/±Inf = ±0
+    { SR::SINF,  SR::VALF,  SR::VALF,   SR::SZERO,  SR::SZERO,  SR::NANF,   SR::SINF,   SR::SINF },
+    // EXP2: 2^0 = 1, 2^+Inf = +Inf, 2^-Inf = +0
+    { SR::ONEF,  SR::VALF,  SR::VALF,   SR::PINF,   SR::ZERO,   SR::NANF,   SR::ONEF,   SR::ONEF },
+    // LOG2: log2(±0) = -Inf, log2(+Inf) = +Inf, negative = NaN
+    { SR::NINF,  SR::VALF,  SR::NANF,   SR::PINF,   SR::NANF,   SR::NANF,   SR::NINF,   SR::NINF },
+    // COS: cos(±0) = 1, cos(±Inf) = NaN
+    { SR::ONEF,  SR::VALF,  SR::VALF,   SR::NANF,   SR::NANF,   SR::NANF,   SR::ONEF,   SR::ONEF },
+    // SIN: sin(±0) = ±0, sin(±Inf) = NaN
+    { SR::SZERO, SR::VALF,  SR::VALF,   SR::NANF,   SR::NANF,   SR::NANF,   SR::SZERO,  SR::SZERO },
+    // RECSQRT: 1/sqrt(±0) = ±Inf, 1/sqrt(+Inf) = +0, negative = NaN
+    { SR::SINF,  SR::VALF,  SR::NANF,   SR::ZERO,   SR::NANF,   SR::NANF,   SR::SINF,   SR::SINF },
+    // SQRT: sqrt(±0) = ±0, sqrt(+Inf) = +Inf, negative = NaN
+    { SR::SZERO, SR::VALF,  SR::NANF,   SR::PINF,   SR::NANF,   SR::NANF,   SR::SZERO,  SR::SZERO }
 };
 
 float ExecuteSFU(float x, SFU_OP op)
@@ -230,6 +236,10 @@ float ExecuteSFU(float x, SFU_OP op)
                 return -INFINITY;
             case SR::NANF:
                 return NAN;
+            case SR::SZERO:
+                return sign ? -0.0f : 0.0f;
+            case SR::SINF:
+                return sign ? -INFINITY : INFINITY;
             default:
                 return NAN; // Should never hit
         }
@@ -243,21 +253,40 @@ float ExecuteSFU(float x, SFU_OP op)
     uint32_t xl = parts.mantissa & 0x01FFFF; // Get 17 lower bits
     int32_t lut_index = (parts.mantissa >> 17) & 0x3F; // top 6 bits
     
+    // LUT select: SQRT picks its table from the exponent's parity,
+    // sqrt(m * 2^e) = sqrt(m) * 2^(e/2) for even e, sqrt(2m) * 2^((e-1)/2) for odd e
+    bool odd_exponent = (parts.exponent & 1) != 0;
+    int32_t lut = op == SFU_OP::SQRT ? (odd_exponent ? LUT_SQRT2 : LUT_SQRT1) : (int32_t)op;
+    
     int32_t c0x, c1x, c2x;
-    LookupTablesOp(lut_index, op, c0x, c1x, c2x);
+    LookupTablesOp(lut_index, lut, c0x, c1x, c2x);
     
     int32_t result_fxp = approx(xl, c0x, c1x, c2x);
+    
+    // Normalization clamp: the result is in [0.5, 1), i.e. bit 23 set in 24-fraction-bit fixed
+    // point. At the ends of a table the evaluation error can step just outside (e.g. 1/1.99999988
+    // gives slightly below 0.5), which would wrap the mantissa. Saturate to the range instead.
+    const int32_t fxp_half = 0x800000;  // 0.5
+    const int32_t fxp_max = 0xFFFFFF;   // Largest value below 1
+    bool below_range = result_fxp < fxp_half;
+    bool above_range = result_fxp > fxp_max;
+    result_fxp = below_range ? fxp_half
+               : above_range ? fxp_max
+               :               result_fxp;
     //assert(result_fxp >= 0x400000 && result_fxp < 0x800000); // Result should be in [1, 2) in fixed point
     
     
     // Repack result
     //int32_t res_exp = ((res_bits >> 23) & 0xFF) - parts.exponent;
-    // For RECIP
-    int32_t res_exp = 126 - parts.exponent;
+    // The tables give a result in [0.5, 1), i.e. 2^-1 * (1 + mantissa)
+    //   RECIP: 1/(m * 2^e)   = (1/m) * 2^-e        -> biased exponent 126 - e
+    //   SQRT:  sqrt(m * 2^e) = (sqrt(..)/2) * 2^(floor(e/2) + 1) -> biased exponent 127 + floor(e/2)
+    int32_t res_exp = op == SFU_OP::SQRT ? 127 + (parts.exponent >> 1)
+                    :                      126 - parts.exponent;
     
     // Handle Underflow/Overflow for the exponent
     if (res_exp <= 0)
-        return 0.0f;
+        return parts.sign ? -0.0f : 0.0f;  // Denormal result: flushed to zero
     if (res_exp >= 255)
         return (parts.sign) ? -INFINITY : INFINITY;
     
@@ -293,6 +322,14 @@ void LoadLUTs()
     std::memcpy(sfu_coefficient_c0fxp[5], SFU::recsqrt2_coefficient_a0fxp, LUT_SIZE);
     std::memcpy(sfu_coefficient_c1fxp[5], SFU::recsqrt2_coefficient_a1fxp, LUT_SIZE);
     std::memcpy(sfu_coefficient_c2fxp[5], SFU::recsqrt2_coefficient_a2fxp, LUT_SIZE);
+    // Sqrt1
+    std::memcpy(sfu_coefficient_c0fxp[LUT_SQRT1], SFU::sqrt1_coefficient_a0fxp, LUT_SIZE);
+    std::memcpy(sfu_coefficient_c1fxp[LUT_SQRT1], SFU::sqrt1_coefficient_a1fxp, LUT_SIZE);
+    std::memcpy(sfu_coefficient_c2fxp[LUT_SQRT1], SFU::sqrt1_coefficient_a2fxp, LUT_SIZE);
+    // Sqrt2
+    std::memcpy(sfu_coefficient_c0fxp[LUT_SQRT2], SFU::sqrt2_coefficient_a0fxp, LUT_SIZE);
+    std::memcpy(sfu_coefficient_c1fxp[LUT_SQRT2], SFU::sqrt2_coefficient_a1fxp, LUT_SIZE);
+    std::memcpy(sfu_coefficient_c2fxp[LUT_SQRT2], SFU::sqrt2_coefficient_a2fxp, LUT_SIZE);
 }
 
 }

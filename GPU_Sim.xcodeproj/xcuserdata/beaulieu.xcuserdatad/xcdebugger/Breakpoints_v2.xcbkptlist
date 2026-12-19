@@ -159,9 +159,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "734"
-            endingLineNumber = "734"
-            landmarkName = "FPUTest()"
-            landmarkType = "9">
+            endingLineNumber = "734">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -175,9 +173,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "737"
-            endingLineNumber = "737"
-            landmarkName = "FPUTest()"
-            landmarkType = "9">
+            endingLineNumber = "737">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -191,9 +187,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "407"
-            endingLineNumber = "407"
-            landmarkName = "FMA(a, b, c)"
-            landmarkType = "9">
+            endingLineNumber = "407">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -207,9 +201,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "500"
-            endingLineNumber = "500"
-            landmarkName = "FMA(a, b, c)"
-            landmarkType = "9">
+            endingLineNumber = "500">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -223,9 +215,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "751"
-            endingLineNumber = "751"
-            landmarkName = "FPUTest()"
-            landmarkType = "9">
+            endingLineNumber = "751">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -239,9 +229,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "413"
-            endingLineNumber = "413"
-            landmarkName = "FMA(a, b, c)"
-            landmarkType = "9">
+            endingLineNumber = "413">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -255,9 +243,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "756"
-            endingLineNumber = "756"
-            landmarkName = "FPUTest()"
-            landmarkType = "9">
+            endingLineNumber = "756">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -271,9 +257,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "738"
-            endingLineNumber = "738"
-            landmarkName = "FPUTest()"
-            landmarkType = "9">
+            endingLineNumber = "738">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -382,9 +366,9 @@
             filePath = "GPU_Sim/Special Functions/remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "452"
-            endingLineNumber = "452"
-            landmarkName = "ComputeCosCoefficients(f, degree)"
+            startingLineNumber = "350"
+            endingLineNumber = "350"
+            landmarkName = "ComputeCosCoefficients(degree)"
             landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
@@ -398,9 +382,9 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "200"
-            endingLineNumber = "200"
-            landmarkName = "TestRecpSmallRange()"
+            startingLineNumber = "94"
+            endingLineNumber = "94"
+            landmarkName = "TestExp2()"
             landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
@@ -414,9 +398,9 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "201"
-            endingLineNumber = "201"
-            landmarkName = "TestRecpSmallRange()"
+            startingLineNumber = "95"
+            endingLineNumber = "95"
+            landmarkName = "TestExp2()"
             landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
@@ -430,10 +414,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "299"
-            endingLineNumber = "299"
-            landmarkName = "TestExp2SmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "193"
+            endingLineNumber = "193">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -446,26 +428,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "398"
-            endingLineNumber = "398"
-            landmarkName = "TestLog2SmallRange()"
-            landmarkType = "9">
-         </BreakpointContent>
-      </BreakpointProxy>
-      <BreakpointProxy
-         BreakpointExtensionID = "Xcode.Breakpoint.FileBreakpoint">
-         <BreakpointContent
-            uuid = "AEB68FAB-61E7-4378-A9C6-88117FBA3058"
-            shouldBeEnabled = "No"
-            ignoreCount = "0"
-            continueAfterRunningActions = "No"
-            filePath = "GPU_Sim/Special Functions/remez_poly.cpp"
-            startingColumnNumber = "9223372036854775807"
-            endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "394"
-            endingLineNumber = "394"
-            landmarkName = "ComputeExp2Coefficients(f, degree)"
-            landmarkType = "9">
+            startingLineNumber = "292"
+            endingLineNumber = "292">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -478,10 +442,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "426"
-            endingLineNumber = "426"
-            landmarkName = "TestLog2SmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "320"
+            endingLineNumber = "320">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -494,10 +456,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "760"
-            endingLineNumber = "760"
-            landmarkName = "TestRecSqrtSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "650"
+            endingLineNumber = "650">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -510,10 +470,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "774"
-            endingLineNumber = "774"
-            landmarkName = "TestRecSqrtSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "664"
+            endingLineNumber = "664">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -526,10 +484,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "770"
-            endingLineNumber = "770"
-            landmarkName = "TestRecSqrtSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "660"
+            endingLineNumber = "660">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -543,9 +499,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "526"
-            endingLineNumber = "526"
-            landmarkName = "ComputeCosCoefficients(f, degree)"
-            landmarkType = "9">
+            endingLineNumber = "526">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -558,26 +512,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "571"
-            endingLineNumber = "571"
-            landmarkName = "TestCosSmallRange()"
-            landmarkType = "9">
-         </BreakpointContent>
-      </BreakpointProxy>
-      <BreakpointProxy
-         BreakpointExtensionID = "Xcode.Breakpoint.FileBreakpoint">
-         <BreakpointContent
-            uuid = "1EBE0D1A-59AD-42B2-930E-63AB4005100C"
-            shouldBeEnabled = "No"
-            ignoreCount = "0"
-            continueAfterRunningActions = "No"
-            filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
-            startingColumnNumber = "9223372036854775807"
-            endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "25"
-            endingLineNumber = "25"
-            landmarkName = "fxp24_to_float(fxp24)"
-            landmarkType = "9">
+            startingLineNumber = "461"
+            endingLineNumber = "461">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -590,10 +526,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "527"
-            endingLineNumber = "527"
-            landmarkName = "TestCosSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "417"
+            endingLineNumber = "417">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -607,9 +541,7 @@
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "587"
-            endingLineNumber = "587"
-            landmarkName = "ComputeCosCoefficients(f, degree)"
-            landmarkType = "9">
+            endingLineNumber = "587">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -622,10 +554,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "548"
-            endingLineNumber = "548"
-            landmarkName = "TestCosSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "438"
+            endingLineNumber = "438">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -638,10 +568,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "567"
-            endingLineNumber = "567"
-            landmarkName = "TestCosSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "457"
+            endingLineNumber = "457">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -654,10 +582,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "583"
-            endingLineNumber = "583"
-            landmarkName = "TestSinSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "473"
+            endingLineNumber = "473">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -670,10 +596,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "783"
-            endingLineNumber = "783"
-            landmarkName = "TestRecSqrtSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "673"
+            endingLineNumber = "673">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -686,10 +610,10 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "220"
-            endingLineNumber = "220"
-            landmarkName = "TestRecpSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "114"
+            endingLineNumber = "114"
+            landmarkName = "unknown"
+            landmarkType = "0">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -702,9 +626,9 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "160"
-            endingLineNumber = "160"
-            landmarkName = "TestRecpSmallRange()"
+            startingLineNumber = "54"
+            endingLineNumber = "54"
+            landmarkName = "Check(name, x, result_fxp, expected, max_error)"
             landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
@@ -718,9 +642,9 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "224"
-            endingLineNumber = "224"
-            landmarkName = "TestRecpSmallRange()"
+            startingLineNumber = "118"
+            endingLineNumber = "118"
+            landmarkName = "TestCos()"
             landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
@@ -734,10 +658,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "421"
-            endingLineNumber = "421"
-            landmarkName = "TestLog2SmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "315"
+            endingLineNumber = "315">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -750,10 +672,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "381"
-            endingLineNumber = "381"
-            landmarkName = "TestLog2SmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "275"
+            endingLineNumber = "275">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -766,10 +686,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "377"
-            endingLineNumber = "377"
-            landmarkName = "TestLog2SmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "271"
+            endingLineNumber = "271">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -782,10 +700,8 @@
             filePath = "GPU_Sim/Special Functions/test_remez_poly.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "756"
-            endingLineNumber = "756"
-            landmarkName = "TestRecSqrtSmallRange()"
-            landmarkType = "9">
+            startingLineNumber = "646"
+            endingLineNumber = "646">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -800,8 +716,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "19"
             endingLineNumber = "19"
-            landmarkName = "SFU_HW::TestSFUHW_Recp()"
-            landmarkType = "7">
+            landmarkName = "unknown"
+            landmarkType = "0">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -816,8 +732,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "16"
             endingLineNumber = "16"
-            landmarkName = "SFU_HW::TestSFUHW_Recp()"
-            landmarkType = "7">
+            landmarkName = "unknown"
+            landmarkType = "0">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -832,8 +748,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "17"
             endingLineNumber = "17"
-            landmarkName = "SFU_HW::TestSFUHW_Recp()"
-            landmarkType = "7">
+            landmarkName = "unknown"
+            landmarkType = "0">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -848,8 +764,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "22"
             endingLineNumber = "22"
-            landmarkName = "SFU_HW::TestSFUHW_Recp()"
-            landmarkType = "7">
+            landmarkName = "unknown"
+            landmarkType = "0">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -864,8 +780,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "58"
             endingLineNumber = "58"
-            landmarkName = "SFU_HW::TestSFUHW_Exp2()"
-            landmarkType = "7">
+            landmarkName = "Check(op, x, max_ulp)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -880,8 +796,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "70"
             endingLineNumber = "70"
-            landmarkName = "SFU_HW::TestSFUHW_Log2()"
-            landmarkType = "7">
+            landmarkName = "Report(name)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -896,8 +812,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "72"
             endingLineNumber = "72"
-            landmarkName = "SFU_HW::TestSFUHW_Log2()"
-            landmarkType = "7">
+            landmarkName = "Report(name)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -912,7 +828,7 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "88"
             endingLineNumber = "88"
-            landmarkName = "SFU_HW::TestSFUHW_Cos()"
+            landmarkName = "SFU_HW::TestSFUHW_Recp()"
             landmarkType = "7">
          </BreakpointContent>
       </BreakpointProxy>
@@ -928,7 +844,7 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "121"
             endingLineNumber = "121"
-            landmarkName = "SFU_HW::TestSFU_Recpsqrt()"
+            landmarkName = "SFU_HW::TestSFUHW_Sqrt()"
             landmarkType = "7">
          </BreakpointContent>
       </BreakpointProxy>
@@ -944,7 +860,7 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "115"
             endingLineNumber = "115"
-            landmarkName = "SFU_HW::TestSFU_Recpsqrt()"
+            landmarkName = "SFU_HW::TestSFUHW_Sqrt()"
             landmarkType = "7">
          </BreakpointContent>
       </BreakpointProxy>
@@ -1122,6 +1038,22 @@
             endingLineNumber = "88"
             landmarkName = "Testbench::TestOC()"
             landmarkType = "7">
+         </BreakpointContent>
+      </BreakpointProxy>
+      <BreakpointProxy
+         BreakpointExtensionID = "Xcode.Breakpoint.FileBreakpoint">
+         <BreakpointContent
+            uuid = "C213B7D4-EF81-4459-AA3B-489278A6081A"
+            shouldBeEnabled = "No"
+            ignoreCount = "0"
+            continueAfterRunningActions = "No"
+            filePath = "GPU_Sim/main.cpp"
+            startingColumnNumber = "9223372036854775807"
+            endingColumnNumber = "9223372036854775807"
+            startingLineNumber = "67"
+            endingLineNumber = "67"
+            landmarkName = "main(argc, argv)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
    </Breakpoints>

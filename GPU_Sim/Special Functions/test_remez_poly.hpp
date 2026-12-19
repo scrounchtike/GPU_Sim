@@ -1,4 +1,3 @@
-
 #ifndef TEST_REMEZ_POLY_HPP
 #define TEST_REMEZ_POLY_HPP
 
@@ -7,14 +6,10 @@
 namespace SFU
 {
 
-void TestCoefficients();
-
-void TestRecpSmallRange();
-void TestExp2SmallRange();
-void TestLog2SmallRange();
-void TestCosSmallRange();
-void TestSinSmallRange();
-void TestRecSqrtSmallRange();
+// Checks every fixed-point coefficient table (the a*fxp tables) on the small range it was fitted on.
+// Prints one [PASS]/[FAIL] line per function and returns true if all passed.
+// SFU::ComputeCoefficients() must have run first.
+bool TestCoefficients();
 
 }
 

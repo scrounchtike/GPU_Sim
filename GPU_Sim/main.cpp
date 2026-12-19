@@ -18,6 +18,7 @@
 
 #include "Special Functions/recip.hpp"
 #include "FPU/fpu.hpp"
+#include "FPU/fputest.hpp"
 #include "Special Functions/remez_poly.hpp"
 #include "Special Functions/test_remez_poly.hpp"
 #include "Special Functions/sfu_hw.hpp"
@@ -46,11 +47,10 @@ int main(int argc, const char * argv[])
     // Initialize LUTs
     RECIP::ComputeLUT(24);
     
-//    SFU::ComputeCoefficients();
-//    SFU::TestCoefficients();
-//    
-//    SFU_HW::LoadLUTs();
-//    SFU_HW::TestSFUHW();
+    SFU::ComputeCoefficients();
+    SFU::TestCoefficients();
+    SFU_HW::LoadLUTs();
+    SFU_HW::TestSFUHW();
     
     //FPUTest();
     
@@ -63,6 +63,8 @@ int main(int argc, const char * argv[])
     //HLSimulRenderer::Init();
     //HLSimulRenderer::Run();
     
-    TestRenderer::Init();
-    TestRenderer::Run();
+    //FPUTest();
+    
+    //TestRenderer::Init();
+    //TestRenderer::Run();
 }

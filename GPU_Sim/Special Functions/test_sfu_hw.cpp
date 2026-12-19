@@ -1,134 +1,227 @@
-
 #include "test_sfu_hw.hpp"
 
-#include <cinttypes>
-#include <cstdlib>
-#include <cassert>
+#include <bit>
+#include <cmath>
+#include <cstdint>
+#include <iomanip>
+#include <iostream>
+#include <random>
 
-void SFU_HW::TestSFUHW_Recp()
+// Every test line runs one SFU operation and compares it with the C library (SFU_SW),
+// allowing at most max_ulp units in the last place of error (0 = bit exact, for special values).
+// Denormals are not supported: denormal inputs are treated as zeros of the same sign, and
+// denormal results are flushed to zero.
+//
+// Hex float literals are used for exact edge values:
+//   0x1p-149f         smallest denormal
+//   0x1.fffffcp-127f  largest denormal
+//   0x1p-126f         smallest normal
+//   0x1.fffffep127f   largest finite value
+//
+// Only RECIP and SQRT have their value datapath in ExecuteSFU so far. The other operations
+// are only tested on their special values (zeros, Inf, NaN, denormals, invalid inputs).
+
+using SFU_HW::ExecuteSFU;
+
+static std::mt19937 rng(1);
+static int failures = 0;
+
+// Random normal float with any exponent and a random sign
+static float RandomNormal()
 {
-    float denormal = 1e-40f;
-    float recp_zero = 1.0f / 0.0f;
-    float recp_pinf = 1.0f / INFINITY;
-    float recp_ninf = 1.0f / -INFINITY;
-    float recp_posdnorm = 1.0f / denormal;
-    float recp_negdnorm = 1.0f / -denormal;
-    assert(ExecuteSFU(0.0f, SFU_OP::RECIP) == recp_zero);
-    assert(ExecuteSFU(INFINITY, SFU_OP::RECIP) == recp_pinf);
-    assert(ExecuteSFU(-INFINITY, SFU_OP::RECIP) == recp_ninf);
-    assert(isnan(ExecuteSFU(NAN, SFU_OP::RECIP)));
-    assert(ExecuteSFU(denormal, SFU_OP::RECIP) == recp_posdnorm);
-    assert(ExecuteSFU(-denormal, SFU_OP::RECIP) == recp_negdnorm);
-    for (int i = 0; i < 1000000; ++i)
+    uint32_t bits = (rng() & 0x80000000) | (1 + rng() % 254) << 23 | (rng() & 0x7FFFFF);
+    return std::bit_cast<float>(bits);
+}
+
+// Runs one operation on the SFU and compares it with the C library, within max_ulp
+static void Check(SFU_OP op, float x, int max_ulp)
+{
+    // Reference with flush to zero: denormal input -> signed zero, denormal result -> signed zero
+    float x_ftz = std::fpclassify(x) == FP_SUBNORMAL ? std::copysign(0.0f, x) : x;
+    float expected = SFU_SW::ExecuteSFU_SW(x_ftz, op);
+    if (std::fpclassify(expected) == FP_SUBNORMAL)
+        expected = std::copysign(0.0f, expected);
+    float result = ExecuteSFU(x, op);
+
+    uint32_t expected_bits = std::bit_cast<uint32_t>(expected);
+    uint32_t result_bits = std::bit_cast<uint32_t>(result);
+    bool same_sign = (expected_bits >> 31) == (result_bits >> 31);
+    int64_t ulp_error = std::abs((int64_t)expected_bits - (int64_t)result_bits);
+
+    bool passed = std::isnan(expected) ? std::isnan(result)
+                : same_sign && ulp_error <= max_ulp;
+
+    // A result within max_ulp of the smallest normal may be flushed to zero
+    bool flushed_at_boundary = result == 0.0f && same_sign && std::fabs(expected) <= 0x1p-126f * (1.0f + max_ulp * 0x1p-23f);
+    if (passed || flushed_at_boundary)
+        return;
+
+    if (failures++ < 3)
     {
-        // Random float number between 1.0f and 2.0f
-        float x = (std::rand() / (float)RAND_MAX) + 1.0f;
-        
-        float expected = 1.0f / x;
-        
-        float approx = ExecuteSFU(x, SFU_OP::RECIP);
-        
-        float error = std::abs(expected - approx);
-        assert(error <= 0.0001f);
-    }
-    for (int i = 0; i < 1000000; ++i)
-    {
-        // Random float number between -1000.0f and 1000.0f
-        float x = (std::rand() / (float)RAND_MAX) * 2000.0f - 1000.0f;
-        if (x == 0.0f) continue;
-        
-        float expected = 1.0f / x;
-        
-        float approx = ExecuteSFU(x, SFU_OP::RECIP);
-        
-        float error = std::abs(expected - approx);
-        assert(error <= 0.0001f);
+        const char* names[] = { "RECIP", "EXP2", "LOG2", "COS", "SIN", "RECSQRT", "SQRT" };
+        std::cout << std::setprecision(9) << "    failed: " << names[(int)op] << "(" << x << ") = "
+                  << expected << ", got " << result << std::endl;
     }
 }
 
-void SFU_HW::TestSFUHW_Exp2()
+// Prints the PASS/FAIL line for the test that just ran
+static bool Report(const char* name)
 {
-    float denormal = 1e-40f;
-    float op_zero = std::exp2(0.0f);
-    float op_pinf = std::exp2(INFINITY);
-    float op_ninf = std::exp2(-INFINITY);
-    float op_posdnorm = std::exp2(denormal);
-    float op_negdnorm = std::exp2(-denormal);
-    assert(ExecuteSFU(0.0f, SFU_OP::EXP2) == op_zero);
-    assert(ExecuteSFU(INFINITY, SFU_OP::EXP2) == op_pinf);
-    assert(ExecuteSFU(-INFINITY, SFU_OP::EXP2) == op_ninf);
-    assert(isnan(ExecuteSFU(NAN, SFU_OP::EXP2)));
-    assert(ExecuteSFU(denormal, SFU_OP::EXP2) == op_posdnorm);
-    assert(ExecuteSFU(-denormal, SFU_OP::EXP2) == op_negdnorm);
+    bool passed = failures == 0;
+    if (passed)
+        std::cout << "[PASS] SFU " << name << std::endl;
+    else
+        std::cout << "[FAIL] SFU " << name << " (" << failures << " failures)" << std::endl;
+    failures = 0;
+    return passed;
 }
 
-void SFU_HW::TestSFUHW_Log2()
+bool SFU_HW::TestSFUHW_Recp()
 {
-    float denormal = 1e-40f;
-    float op_zero = std::log2(0.0f);
-    float op_pinf = std::log2(INFINITY);
-    assert(ExecuteSFU(0.0f, SFU_OP::LOG2) == op_zero);
-    assert(ExecuteSFU(INFINITY, SFU_OP::LOG2) == op_pinf);
-    assert(isnan(ExecuteSFU(-INFINITY, SFU_OP::LOG2)));
-    assert(isnan(ExecuteSFU(NAN, SFU_OP::LOG2)));
-    // log2(1e-40) is about -132.877, which is representable as a normal float
-    // We will not support denormals at all, should return NAN
-    assert(isnan(ExecuteSFU(denormal, SFU_OP::LOG2)));
-    assert(isnan(ExecuteSFU(-denormal, SFU_OP::LOG2)));
-    assert(isnan(ExecuteSFU(-1.0f, SFU_OP::LOG2)));
+    // ---- Values (max 2 ulp, from the fixed-point evaluation) ----
+    // Every mantissa in [1,2) with both signs: covers every LUT entry, other exponents only shift the result
+    for (uint32_t m = 0; m < (1u << 23); ++m) Check(SFU_OP::RECIP, std::bit_cast<float>((127u << 23) | m), 2);
+    for (uint32_t m = 0; m < (1u << 23); ++m) Check(SFU_OP::RECIP, std::bit_cast<float>(0x80000000u | (127u << 23) | m), 2);
+    for (int i = 0; i < 1000000; ++i) Check(SFU_OP::RECIP, RandomNormal(), 2);   // Any exponent
+
+    Check(SFU_OP::RECIP, 1.0f, 2);                 // = 1
+    Check(SFU_OP::RECIP, -1.0f, 2);                // = -1
+    Check(SFU_OP::RECIP, 2.0f, 2);                 // = 0.5
+    Check(SFU_OP::RECIP, 3.0f, 2);                 // = 0.333...
+    Check(SFU_OP::RECIP, 0x1.fffffep0f, 2);        // Last LUT entry, largest mantissa = just above 0.5
+    Check(SFU_OP::RECIP, 0x1p-126f, 2);            // Smallest normal = 2^126
+    Check(SFU_OP::RECIP, 0x1p125f, 2);             // = 2^-125 (normal)
+    Check(SFU_OP::RECIP, 0x1p126f, 2);             // = 2^-126, smallest normal (may be flushed to 0)
+    Check(SFU_OP::RECIP, 0x1.fffffep127f, 0);      // Largest finite: result is denormal = +0
+    Check(SFU_OP::RECIP, -0x1.fffffep127f, 0);     // = -0
+
+    // ---- Special values ----
+    Check(SFU_OP::RECIP, 0.0f, 0);                 // = +Inf
+    Check(SFU_OP::RECIP, -0.0f, 0);                // = -Inf
+    Check(SFU_OP::RECIP, INFINITY, 0);             // = +0
+    Check(SFU_OP::RECIP, -INFINITY, 0);            // = -0
+    Check(SFU_OP::RECIP, NAN, 0);                  // = NaN
+    Check(SFU_OP::RECIP, 0x1p-149f, 0);            // Denormal (as +0) = +Inf
+    Check(SFU_OP::RECIP, -0x1p-149f, 0);           // Denormal (as -0) = -Inf
+    Check(SFU_OP::RECIP, 0x1.fffffcp-127f, 0);     // Largest denormal (as +0) = +Inf
+
+    return Report("RECIP");
 }
 
-void SFU_HW::TestSFUHW_Cos()
+bool SFU_HW::TestSFUHW_Sqrt()
 {
-    float denormal = 1e-40f;
-    float op_zero = std::cos(0.0f);
-    float op_posdnorm = std::cos(denormal);
-    float op_negdnorm = std::cos(-denormal);
-    assert(ExecuteSFU(0.0f, SFU_OP::COS) == op_zero);
-    assert(isnan(ExecuteSFU(INFINITY, SFU_OP::COS)));
-    assert(isnan(ExecuteSFU(-INFINITY, SFU_OP::COS)));
-    assert(isnan(ExecuteSFU(NAN, SFU_OP::COS)));
-    assert(ExecuteSFU(denormal, SFU_OP::COS) == op_posdnorm);
-    assert(ExecuteSFU(-denormal, SFU_OP::COS) == op_negdnorm);
+    // ---- Values (max 1 ulp, from the fixed-point evaluation) ----
+    // Every mantissa with an even (x in [1,2)) and an odd (x in [2,4)) exponent: covers every LUT entry
+    for (uint32_t m = 0; m < (1u << 23); ++m) Check(SFU_OP::SQRT, std::bit_cast<float>((127u << 23) | m), 1);
+    for (uint32_t m = 0; m < (1u << 23); ++m) Check(SFU_OP::SQRT, std::bit_cast<float>((128u << 23) | m), 1);
+    for (int i = 0; i < 1000000; ++i) Check(SFU_OP::SQRT, std::fabs(RandomNormal()), 1);   // Any exponent
+
+    Check(SFU_OP::SQRT, 1.0f, 0);                  // = 1 exactly
+    Check(SFU_OP::SQRT, 4.0f, 0);                  // = 2 exactly
+    Check(SFU_OP::SQRT, 0.25f, 0);                 // = 0.5 exactly
+    Check(SFU_OP::SQRT, 2.0f, 1);                  // = 1.414...
+    Check(SFU_OP::SQRT, 0x1.fffffep1f, 1);         // Last entry of the odd table = just below 2
+    Check(SFU_OP::SQRT, 0x1p-126f, 1);             // Smallest normal = 2^-63
+    Check(SFU_OP::SQRT, 0x1p-125f, 1);             // Odd exponent near the bottom
+    Check(SFU_OP::SQRT, 0x1.fffffep127f, 1);       // Largest finite = just below 2^64
+
+    // ---- Special values ----
+    Check(SFU_OP::SQRT, 0.0f, 0);                  // = +0
+    Check(SFU_OP::SQRT, -0.0f, 0);                 // = -0
+    Check(SFU_OP::SQRT, INFINITY, 0);              // = +Inf
+    Check(SFU_OP::SQRT, -INFINITY, 0);             // = NaN
+    Check(SFU_OP::SQRT, NAN, 0);                   // = NaN
+    Check(SFU_OP::SQRT, -1.0f, 0);                 // Negative = NaN
+    Check(SFU_OP::SQRT, -0x1p-126f, 0);            // Smallest negative normal = NaN
+    Check(SFU_OP::SQRT, 0x1p-149f, 0);             // Denormal (as +0) = +0
+    Check(SFU_OP::SQRT, -0x1p-149f, 0);            // Negative denormal (as -0) = -0
+
+    return Report("SQRT");
 }
 
-void SFU_HW::TestSFUHW_Sin()
+bool SFU_HW::TestSFUHW_RecSqrt()
 {
-    float denormal = 1e-40f;
-    float op_zero = std::sin(0.0f);
-    assert(ExecuteSFU(0.0f, SFU_OP::SIN) == op_zero);
-    assert(isnan(ExecuteSFU(INFINITY, SFU_OP::SIN)));
-    assert(isnan(ExecuteSFU(-INFINITY, SFU_OP::SIN)));
-    assert(isnan(ExecuteSFU(NAN, SFU_OP::SIN)));
-    // C library sin() supports denormals
-    // We simply default to 0.0f
-    assert(ExecuteSFU(denormal, SFU_OP::SIN) == 0.0f);
-    assert(ExecuteSFU(-denormal, SFU_OP::SIN) == 0.0f);
+    // ---- Special values (value datapath not implemented yet) ----
+    Check(SFU_OP::RECSQRT, 0.0f, 0);               // = +Inf
+    Check(SFU_OP::RECSQRT, -0.0f, 0);              // = -Inf
+    Check(SFU_OP::RECSQRT, INFINITY, 0);           // = +0
+    Check(SFU_OP::RECSQRT, -INFINITY, 0);          // = NaN
+    Check(SFU_OP::RECSQRT, NAN, 0);                // = NaN
+    Check(SFU_OP::RECSQRT, -1.0f, 0);              // Negative = NaN
+    Check(SFU_OP::RECSQRT, 0x1p-149f, 0);          // Denormal (as +0) = +Inf
+    Check(SFU_OP::RECSQRT, -0x1p-149f, 0);         // Negative denormal (as -0) = -Inf
+
+    return Report("RECSQRT");
 }
 
-void SFU_HW::TestSFU_Recpsqrt()
+bool SFU_HW::TestSFUHW_Exp2()
 {
-    float denormal = 1e-40f;
-    float op_zero = 1.0f / std::sqrt(0.0f);
-    float op_pinf = 1.0f / std::sqrt(INFINITY);
-    assert(ExecuteSFU(0.0f, SFU_OP::RECSQRT) == op_zero);
-    assert(ExecuteSFU(INFINITY, SFU_OP::RECSQRT) == op_pinf);
-    assert(isnan(ExecuteSFU(-INFINITY, SFU_OP::RECSQRT)));
-    assert(isnan(ExecuteSFU(NAN, SFU_OP::RECSQRT)));
-    // C library computes 1/sqrt(denormal) as a normal float, but we will not support denormals at all, should return NAN
-    assert(isnan(ExecuteSFU(denormal, SFU_OP::RECSQRT)));
-    assert(isnan(ExecuteSFU(-denormal, SFU_OP::RECSQRT)));
-    assert(isnan(ExecuteSFU(-1.0f, SFU_OP::RECSQRT)));
+    // ---- Special values (value datapath not implemented yet) ----
+    Check(SFU_OP::EXP2, 0.0f, 0);                  // = 1
+    Check(SFU_OP::EXP2, -0.0f, 0);                 // = 1
+    Check(SFU_OP::EXP2, INFINITY, 0);              // = +Inf
+    Check(SFU_OP::EXP2, -INFINITY, 0);             // = +0
+    Check(SFU_OP::EXP2, NAN, 0);                   // = NaN
+    Check(SFU_OP::EXP2, 0x1p-149f, 0);             // Denormal (as +0) = 1
+    Check(SFU_OP::EXP2, -0x1p-149f, 0);            // Negative denormal (as -0) = 1
+
+    return Report("EXP2");
 }
 
-
-void SFU_HW::TestSFUHW()
+bool SFU_HW::TestSFUHW_Log2()
 {
-    
-    TestSFUHW_Recp();
-    TestSFUHW_Exp2();
-    TestSFUHW_Log2();
-    TestSFUHW_Cos();
-    TestSFUHW_Sin();
-    TestSFU_Recpsqrt();
+    // ---- Special values (value datapath not implemented yet) ----
+    Check(SFU_OP::LOG2, 0.0f, 0);                  // = -Inf
+    Check(SFU_OP::LOG2, -0.0f, 0);                 // = -Inf
+    Check(SFU_OP::LOG2, INFINITY, 0);              // = +Inf
+    Check(SFU_OP::LOG2, -INFINITY, 0);             // = NaN
+    Check(SFU_OP::LOG2, NAN, 0);                   // = NaN
+    Check(SFU_OP::LOG2, -1.0f, 0);                 // Negative = NaN
+    Check(SFU_OP::LOG2, 0x1p-149f, 0);             // Denormal (as +0) = -Inf
+    Check(SFU_OP::LOG2, -0x1p-149f, 0);            // Negative denormal (as -0) = -Inf
+
+    return Report("LOG2");
+}
+
+bool SFU_HW::TestSFUHW_Cos()
+{
+    // ---- Special values (value datapath not implemented yet) ----
+    Check(SFU_OP::COS, 0.0f, 0);                   // = 1
+    Check(SFU_OP::COS, -0.0f, 0);                  // = 1
+    Check(SFU_OP::COS, INFINITY, 0);               // = NaN
+    Check(SFU_OP::COS, -INFINITY, 0);              // = NaN
+    Check(SFU_OP::COS, NAN, 0);                    // = NaN
+    Check(SFU_OP::COS, 0x1p-149f, 0);              // Denormal (as +0) = 1
+    Check(SFU_OP::COS, -0x1p-149f, 0);             // Negative denormal (as -0) = 1
+
+    return Report("COS");
+}
+
+bool SFU_HW::TestSFUHW_Sin()
+{
+    // ---- Special values (value datapath not implemented yet) ----
+    Check(SFU_OP::SIN, 0.0f, 0);                   // = +0
+    Check(SFU_OP::SIN, -0.0f, 0);                  // = -0
+    Check(SFU_OP::SIN, INFINITY, 0);               // = NaN
+    Check(SFU_OP::SIN, -INFINITY, 0);              // = NaN
+    Check(SFU_OP::SIN, NAN, 0);                    // = NaN
+    Check(SFU_OP::SIN, 0x1p-149f, 0);              // Denormal (as +0) = +0
+    Check(SFU_OP::SIN, -0x1p-149f, 0);             // Negative denormal (as -0) = -0
+
+    return Report("SIN");
+}
+
+bool SFU_HW::TestSFUHW()
+{
+    std::cout << "Running SFU tests..." << std::endl;
+    int passed = 0;
+    passed += TestSFUHW_Recp();
+    passed += TestSFUHW_Sqrt();
+    passed += TestSFUHW_RecSqrt();
+    passed += TestSFUHW_Exp2();
+    passed += TestSFUHW_Log2();
+    passed += TestSFUHW_Cos();
+    passed += TestSFUHW_Sin();
+    std::cout << "SFU tests: " << passed << "/7 passed" << std::endl;
+    return passed == 7;
 }
