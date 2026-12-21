@@ -26,66 +26,42 @@ static_assert(FXP_XL_BITS <= DSP_B_BITS - 1, "xl (unsigned) must fit the signed 
 // to a1's format, then rounding the result to 24 fraction bits, each at most half an LSB
 const double FXP_EVAL_ERROR = 0x1p-29 + 0x1p-25;  // 2^-(FXP_C1_FRAC + 1) + 2^-(FXP_RESULT_FRAC + 1)
 
-extern float recp_coefficient_a0[64];
-extern float recp_coefficient_a1[64];
-extern float recp_coefficient_a2[64];
 extern float recp_max_error_a[64];
 extern int32_t recp_coefficient_a0fxp[64];
 extern int32_t recp_coefficient_a1fxp[64];
 extern int32_t recp_coefficient_a2fxp[64];
 
-extern float exp2_coefficient_a0[64];
-extern float exp2_coefficient_a1[64];
-extern float exp2_coefficient_a2[64];
 extern float exp2_max_error_a[64];
 extern int32_t exp2_coefficient_a0fxp[64];
 extern int32_t exp2_coefficient_a1fxp[64];
 extern int32_t exp2_coefficient_a2fxp[64];
 
-extern float log2_coefficient_a0[64];
-extern float log2_coefficient_a1[64];
-extern float log2_coefficient_a2[64];
 extern float log2_max_error_a[64];
 extern int32_t log2_coefficient_a0fxp[64];
 extern int32_t log2_coefficient_a1fxp[64];
 extern int32_t log2_coefficient_a2fxp[64];
 
-extern float cos_coefficient_a0[64];
-extern float cos_coefficient_a1[64];
-extern float cos_coefficient_a2[64];
 extern float cos_max_error_a[64];
 extern int32_t cos_coefficient_a0fxp[64];
 extern int32_t cos_coefficient_a1fxp[64];
 extern int32_t cos_coefficient_a2fxp[64];
 
-extern float recsqrt1_coefficient_a0[64];
-extern float recsqrt1_coefficient_a1[64];
-extern float recsqrt1_coefficient_a2[64];
 extern float recsqrt1_max_error_a[64];
 extern int32_t recsqrt1_coefficient_a0fxp[64];
 extern int32_t recsqrt1_coefficient_a1fxp[64];
 extern int32_t recsqrt1_coefficient_a2fxp[64];
 
-extern float recsqrt2_coefficient_a0[64];
-extern float recsqrt2_coefficient_a1[64];
-extern float recsqrt2_coefficient_a2[64];
 extern float recsqrt2_max_error_a[64];
 extern int32_t recsqrt2_coefficient_a0fxp[64];
 extern int32_t recsqrt2_coefficient_a1fxp[64];
 extern int32_t recsqrt2_coefficient_a2fxp[64];
 
 // sqrt(x) / 2 (halved so results are in [0.5, 1), the same fixed-point format as recp)
-extern float sqrt1_coefficient_a0[64];
-extern float sqrt1_coefficient_a1[64];
-extern float sqrt1_coefficient_a2[64];
 extern float sqrt1_max_error_a[64];
 extern int32_t sqrt1_coefficient_a0fxp[64];
 extern int32_t sqrt1_coefficient_a1fxp[64];
 extern int32_t sqrt1_coefficient_a2fxp[64];
 
-extern float sqrt2_coefficient_a0[64];
-extern float sqrt2_coefficient_a1[64];
-extern float sqrt2_coefficient_a2[64];
 extern float sqrt2_max_error_a[64];
 extern int32_t sqrt2_coefficient_a0fxp[64];
 extern int32_t sqrt2_coefficient_a1fxp[64];

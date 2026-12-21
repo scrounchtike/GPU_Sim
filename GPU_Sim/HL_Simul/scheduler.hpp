@@ -4,139 +4,184 @@
 
 #include <cstdint>
 
-#define NUM_WARPS 32
+#include "params.hpp"
 
-#define NUM_OPERAND_COLLECTORS 4
-#define NUM_SFU_OPERAND_COLLECTORS 1
+#include "../ISA/isa.hpp"
 
 #define NUM_WARP_SCHED_SEARCH 8
 
 #define MAX_NUM_INSTRUCTIONS 256
+
+namespace HLSimul
+{
+
 struct InstructionBuffer
 {
     uint32_t instructions[MAX_NUM_INSTRUCTIONS];
     uint32_t num_instructions;
 };
 
+// Issues at most one instruction per cycle. A warp has a single instruction in flight, so there
+// are no data hazards to check. The warp becomes ready again when writeback retires it.
 class Scheduler
 {
 public:
     
-    InstructionBuffer inst_buffer;
-    
     struct Input
     {
-        bool oc_ready[NUM_OPERAND_COLLECTORS];
-        bool sfu_oc_ready[NUM_SFU_OPERAND_COLLECTORS];
+        // From OCs
+        bool oc_ready[NUM_OCS];
+        
+        // From writeback
+        bool core_retire_valid;
+        uint8_t core_retire_warp_idx;
+        bool sfu_retire_valid;
+        uint8_t sfu_retire_warp_idx;
+        
+        // Warp launch, into launch_warp_idx
+        bool launch_valid;
+        uint32_t launch_warp_id;
     }
-    __input;
+    __input = {};
     
     struct Output
     {
+        // To OCs
+        bool oc_start;
+        uint8_t oc_target;
         uint32_t instruction;
         uint32_t warp_id;
         uint8_t warp_idx;
-        uint8_t oc_start;
         
-        uint8_t oc_target;
-        uint8_t sfu_oc_target;
+        // Free warp slot for the next launch
+        bool launch_ready;
+        uint8_t launch_warp_idx;
+        
+        // To ROP: this warp retired its last instruction
+        bool finish_valid;
+        uint8_t finish_warp_idx;
     }
-    __output;
+    __output = {};
+    
+    struct Internal
+    {
+        InstructionBuffer inst_buffer;
+        
+        uint8_t warp_idx_start;
+        
+        uint32_t pc[NUM_WARPS];
+        uint32_t warp_id[NUM_WARPS];
+        bool warp_valid[NUM_WARPS];
+        bool warp_done[NUM_WARPS]; // Last instruction issued
+        bool warp_in_flight[NUM_WARPS];
+        
+        // Slot of the next launch. Held until then, its registers can take several cycles to write.
+        bool launch_slot_valid;
+        uint8_t launch_slot;
+    }
+    __internal = {};
+    
+    void Reset()
+    {
+        __internal = {};
+    }
     
     void Comb()
     {
+        __output = {};
         
+        // Find the first valid warp ready to be issued
+        for (int i = 0; i < NUM_WARP_SCHED_SEARCH; ++i)
+        {
+            uint8_t warp_idx = (__internal.warp_idx_start + i) % NUM_WARPS;
+            if (!__internal.warp_valid[warp_idx] || __internal.warp_done[warp_idx] || __internal.warp_in_flight[warp_idx])
+                continue;
+            
+            uint32_t instruction = __internal.inst_buffer.instructions[__internal.pc[warp_idx]];
+            uint8_t opcode = (instruction & ISA::OPCODE_MASK) >> ISA::OPCODE_LOC;
+            bool is_sfu = ISA::decode_table[opcode].is_sfu;
+            
+            // Find a ready OC of the right type
+            int first_oc = is_sfu ? SFU_OC : 0;
+            int end_oc = is_sfu ? NUM_OCS : NUM_CORE_OCS;
+            int oc_target = first_oc;
+            while (oc_target < end_oc && !__input.oc_ready[oc_target])
+                ++oc_target;
+            if (oc_target == end_oc)
+                continue;
+            
+            __output.oc_start = true;
+            __output.oc_target = oc_target;
+            __output.instruction = instruction;
+            __output.warp_id = __internal.warp_id[warp_idx];
+            __output.warp_idx = warp_idx;
+            break;
+        }
+        
+        __output.launch_ready = __internal.launch_slot_valid;
+        __output.launch_warp_idx = __internal.launch_slot;
+        
+        for (int i = 0; i < NUM_WARPS; ++i)
+        {
+            if (__internal.warp_valid[i] && __internal.warp_done[i] && !__internal.warp_in_flight[i])
+            {
+                __output.finish_valid = true;
+                __output.finish_warp_idx = i;
+                break;
+            }
+        }
     }
     
     void Simulate()
     {
-        // Find the first valid warp ready to be dispatched
-        bool warp_found = 0;
-        for (int i = 0; i < NUM_WARP_SCHED_SEARCH; ++i)
+        uint32_t num_instructions = __internal.inst_buffer.num_instructions;
+        
+        if (__output.oc_start)
         {
-            if (!warp_valid[warp_idx_start + i])
-                continue;
-            if (warp_done[warp_idx_start + i])
-                continue;
-            
-            if (warp_in_flight[warp_idx_start + i])
-                continue;
-            
-            uint32_t warp_pc = pc[warp_idx_start + i];
-            uint32_t instruction = inst_buffer.instructions[warp_pc];
-            uint8_t opcode = (instruction & ISA::OPCODE_MASK) >> ISA::OPCODE_LOC;
-            bool is_sfu = (opcode >= 0x8A && opcode <= 0x8F);
-            
-            __output.sfu_oc_target = 0;
-            
-            if (!is_sfu)
-            {
-                uint8_t oc_ready = NUM_OPERAND_COLLECTORS + 1;
-                for (int oci = 0; oci < NUM_OPERAND_COLLECTORS; ++oci)
-                {
-                    if (__input.oc_ready[oci])
-                    {
-                        oc_ready = oci;
-                        break;
-                    }
-                }
-                if (oc_ready > NUM_OPERAND_COLLECTORS)
-                {
-                    // Could not find a ready OC for the instruction
-                    continue;
-                }
-                __output.oc_target = oc_ready;
-            }
-            else
-            {
-                if (!__input.sfu_oc_ready[0])
-                    continue;
-                __output.sfu_oc_target = 1;
-            }
-            
-            bool last_inst = (warp_pc == (inst_buffer.num_instructions - 1));
-            warp_done[warp_idx_start + i] = last_inst;
-            ++pc[warp_idx_start + i];
-            
-            __output.instruction = instruction;
-            __output.warp_idx = warp_idx_start + i;
-            __output.warp_id = warp_id[warp_idx_start + i];
-            __output.oc_start = 1;
-            
-            warp_in_flight[warp_idx_start + i] = 1;
-            
-            warp_found = 1;
-            break; // Found one valid warp
+            uint8_t warp_idx = __output.warp_idx;
+            ++__internal.pc[warp_idx];
+            __internal.warp_done[warp_idx] = __internal.pc[warp_idx] == num_instructions;
+            __internal.warp_in_flight[warp_idx] = true;
         }
         
-        if (!warp_found)
+        if (__input.core_retire_valid)
+            __internal.warp_in_flight[__input.core_retire_warp_idx] = false;
+        if (__input.sfu_retire_valid)
+            __internal.warp_in_flight[__input.sfu_retire_warp_idx] = false;
+        
+        if (__output.finish_valid)
+            __internal.warp_valid[__output.finish_warp_idx] = false;
+        
+        if (__input.launch_valid)
         {
-            __output.oc_start = 0;
+            uint8_t warp_idx = __output.launch_warp_idx;
+            __internal.pc[warp_idx] = 0;
+            __internal.warp_id[warp_idx] = __input.launch_warp_id;
+            __internal.warp_valid[warp_idx] = true;
+            __internal.warp_done[warp_idx] = num_instructions == 0;
+            __internal.warp_in_flight[warp_idx] = false;
         }
         
-        warp_idx_start = (warp_idx_start + NUM_WARP_SCHED_SEARCH) % NUM_WARPS;
+        // Choose the next launch slot
+        if (!__internal.launch_slot_valid || __input.launch_valid)
+        {
+            __internal.launch_slot_valid = false;
+            for (int i = 0; i < NUM_WARPS; ++i)
+            {
+                if (!__internal.warp_valid[i])
+                {
+                    __internal.launch_slot_valid = true;
+                    __internal.launch_slot = i;
+                    break;
+                }
+            }
+        }
+        
+        __internal.warp_idx_start = (__internal.warp_idx_start + NUM_WARP_SCHED_SEARCH) % NUM_WARPS;
     }
-    
-    void Reset()
-    {
-        warp_idx_start = 0;
-        std::memset(pc, 0, sizeof(pc));
-        std::memset(warp_id, 0, sizeof(warp_id));
-        std::memset(warp_valid, 0, sizeof(warp_valid));
-        std::memset(warp_done, 0, sizeof(warp_done));
-        std::memset(warp_in_flight, 0, sizeof(warp_in_flight));
-    }
-    
-    uint8_t warp_idx_start = 0;
-    
-    uint32_t pc[NUM_WARPS];
-    
-    bool warp_id[NUM_WARPS];
-    bool warp_valid[NUM_WARPS];
-    bool warp_done[NUM_WARPS];
-    bool warp_in_flight[NUM_WARPS];
-    
 };
+
+}
 
 
 #endif // !SCHEDULER_HPP

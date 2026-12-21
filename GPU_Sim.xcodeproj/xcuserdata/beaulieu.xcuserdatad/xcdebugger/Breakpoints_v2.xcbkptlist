@@ -780,7 +780,7 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "58"
             endingLineNumber = "58"
-            landmarkName = "Check(op, x, max_ulp)"
+            landmarkName = "TableError(max_error)"
             landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
@@ -796,7 +796,7 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "70"
             endingLineNumber = "70"
-            landmarkName = "Report(name)"
+            landmarkName = "MaxError(op, x, result, small_scale)"
             landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
@@ -812,7 +812,7 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "72"
             endingLineNumber = "72"
-            landmarkName = "Report(name)"
+            landmarkName = "MaxError(op, x, result, small_scale)"
             landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
@@ -828,8 +828,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "88"
             endingLineNumber = "88"
-            landmarkName = "SFU_HW::TestSFUHW_Recp()"
-            landmarkType = "7">
+            landmarkName = "MaxError(op, x, result, small_scale)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -844,8 +844,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "121"
             endingLineNumber = "121"
-            landmarkName = "SFU_HW::TestSFUHW_Sqrt()"
-            landmarkType = "7">
+            landmarkName = "CheckValue(scale, op, x, expected, result, small_scale)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -860,8 +860,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "115"
             endingLineNumber = "115"
-            landmarkName = "SFU_HW::TestSFUHW_Sqrt()"
-            landmarkType = "7">
+            landmarkName = "CheckValue(scale, op, x, expected, result, small_scale)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -972,8 +972,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "54"
             endingLineNumber = "54"
-            landmarkName = "Testbench::TestOC()"
-            landmarkType = "7">
+            landmarkName = "RunOCs(name, instructions)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -988,8 +988,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "34"
             endingLineNumber = "34"
-            landmarkName = "Testbench::TestOC()"
-            landmarkType = "7">
+            landmarkName = "RunOCs(name, instructions)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -1004,8 +1004,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "59"
             endingLineNumber = "59"
-            landmarkName = "Testbench::TestOC()"
-            landmarkType = "7">
+            landmarkName = "RunOCs(name, instructions)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -1020,8 +1020,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "84"
             endingLineNumber = "84"
-            landmarkName = "Testbench::TestOC()"
-            landmarkType = "7">
+            landmarkName = "RunOCs(name, instructions)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -1036,8 +1036,8 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "88"
             endingLineNumber = "88"
-            landmarkName = "Testbench::TestOC()"
-            landmarkType = "7">
+            landmarkName = "RunOCs(name, instructions)"
+            landmarkType = "9">
          </BreakpointContent>
       </BreakpointProxy>
       <BreakpointProxy
@@ -1050,8 +1050,8 @@
             filePath = "GPU_Sim/main.cpp"
             startingColumnNumber = "9223372036854775807"
             endingColumnNumber = "9223372036854775807"
-            startingLineNumber = "67"
-            endingLineNumber = "67"
+            startingLineNumber = "65"
+            endingLineNumber = "65"
             landmarkName = "main(argc, argv)"
             landmarkType = "9">
          </BreakpointContent>

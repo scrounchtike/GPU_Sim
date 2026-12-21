@@ -9,6 +9,7 @@
 #include <GLFW/glfw3.h>
 
 #include "math.hpp"
+#include "framebuffer.hpp"
 
 #include <string>
 
@@ -51,12 +52,12 @@ public:
     GLuint vboID;
     GLuint vbotID;
     
-    unsigned char screen[640][640][3];
-    // float         depth_buffer[640][640];
-    // unsigned short   depth_buffer[640][640];
-    float depth_buffer[640][640];
-    // 24bit precision (8.24 format)
-    uint32_t depth_bufferx[640][640];
+    unsigned char screen[FRAMEBUFFER_HEIGHT][FRAMEBUFFER_WIDTH][3];
+    // float         depth_buffer[FRAMEBUFFER_HEIGHT][FRAMEBUFFER_WIDTH];
+    // unsigned short   depth_buffer[FRAMEBUFFER_HEIGHT][FRAMEBUFFER_WIDTH];
+    float depth_buffer[FRAMEBUFFER_HEIGHT][FRAMEBUFFER_WIDTH];
+    // FP18 format (Rasterizer/fp18.hpp), only the low 18 bits are used
+    uint32_t depth_buffer_f18[FRAMEBUFFER_HEIGHT][FRAMEBUFFER_WIDTH];
     GLuint texture;
     
 };

@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <vector>
 
-#include "core.hpp"
+#include "params.hpp"
+
+#define WARP_MAX_DATA_SIZE 4 // pos.x, pos.y, z, w
 
 #include "../math.hpp"
 
@@ -20,7 +22,9 @@ struct Warp
 {
     uint32_t warp_id;
     WarpData warp_data[NUM_THREADS];
-    uint8_t thread_data_size = 4;
+    // At launch, the first thread_data_size values of { pos.x, pos.y, z, w } are written to
+    // registers reg_warp_write and up. pos is written as integers (see V_CVTIF_F32).
+    uint8_t thread_data_size = WARP_MAX_DATA_SIZE;
     uint8_t reg_warp_write = 0;
     uint16_t exec_mask = 0xFFFF;
 };
@@ -28,6 +32,14 @@ struct Warp
 struct WarpMemory
 {
     std::vector<Warp> warps;
+};
+
+// Output of the ROP
+struct Fragment
+{
+    Vec2i pos;
+    float z;
+    Vec4 color;
 };
 
 

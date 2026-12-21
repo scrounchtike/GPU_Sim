@@ -1,4 +1,5 @@
 #include "fpu.hpp"
+#include "fpu_stages.hpp"
 
 #include <bit>
 #include <cassert>
@@ -20,9 +21,12 @@
 // Two converter units handle CVTFI (float to int32) and CVTIF (int32 to float). Their
 // rounding mode comes from the instruction, or from the rounding_mode register (CURRENT).
 // Execute() runs every unit and an output mux picks the result of the requested operation.
+//
+// Everything here is combinational. PipelinedFPU calls the same stage functions with
+// registers between them.
 
-typedef unsigned __int128 u128;
-typedef FPU::FPU_ROUNDING Rounding;
+namespace FPUStages
+{
 
 const uint32_t SIGN_BIT = 0x80000000;
 const uint32_t INF_BITS = 0x7F800000;      // +Inf
@@ -36,19 +40,8 @@ static float FlipSign(float x)
     return std::bit_cast<float>(bits);
 }
 
-// Decoded operand: finite value = sig * 2^exp (integer significand, exponent of its LSB)
-struct Unpacked
-{
-    bool sign;
-    uint64_t sig;
-    int exp;
-    bool is_zero;
-    bool is_inf;
-    bool is_nan;
-};
-
 // Operand decoder
-static Unpacked Unpack(float x)
+Unpacked Unpack(float x)
 {
     uint32_t bits = std::bit_cast<uint32_t>(x);
     bool sign = bits >> 31;
@@ -106,7 +99,7 @@ static bool RoundIncrement(Rounding mode, bool sign, bool odd, u128 rem, u128 ha
 
 // Rounder and packer: rounds  mag * 2^exp  (mag < 2^126) to FP32 in the given mode and
 // returns the float's bits. A zero magnitude gives a zero with the given sign.
-static uint32_t RoundAndPack(bool sign, u128 mag, int exp, Rounding mode)
+uint32_t RoundAndPack(bool sign, u128 mag, int exp, Rounding mode)
 {
     // Keep 24 bits from the leading 1, but never go below 2^-149 (the denormal LSB)
     int normal_lsb = exp + BitLength(mag) - 24;
@@ -149,49 +142,81 @@ static uint32_t RoundAndPack(bool sign, u128 mag, int exp, Rounding mode)
     return overflow ? overflow_bits : packed;
 }
 
-// FMA unit: a * b + c with a single rounding
-float FPU::FusedMultiplyAdd(float a, float b, float c) const
+// Input muxes of the FMA unit
+FmaInputs SelectFmaInputs(float a, float b, float c, FPU::FPU_OP operation)
 {
-    // ---- Stage 1: decode the three operands ----
-    Unpacked ua = Unpack(a);
-    Unpacked ub = Unpack(b);
-    Unpacked uc = Unpack(c);
+    uint32_t a_bits = std::bit_cast<uint32_t>(a);
+    uint32_t b_bits = std::bit_cast<uint32_t>(b);
 
-    // ---- Stage 2: multiply the significands (exact, up to 48 bits) ----
-    bool product_sign = ua.sign != ub.sign;
-    uint64_t product_sig = ua.sig * ub.sig;
-    int product_exp = ua.exp + ub.exp;
+    bool uses_product = operation == FPU::FPU_OP::MUL || operation == FPU::FPU_OP::FMA;
+    uint32_t product_signed_zero_bits = (a_bits ^ b_bits) & SIGN_BIT;  // Zero with the sign of a * b
+    float product_signed_zero = std::bit_cast<float>(product_signed_zero_bits);
 
-    // ---- Stage 3: align product and addend ----
-    // The window puts the larger term's leading bit at bit 124. The smaller term keeps at
-    // least 76 bits below it; anything shifted further out only matters as a sticky bit.
-    // A zero term gets a very low exponent so it never sets the window.
+    FmaInputs inputs;
+    inputs.a = a;
+    inputs.b = uses_product ? b : 1.0f;
+    inputs.c = operation == FPU::FPU_OP::ADD ? b
+             : operation == FPU::FPU_OP::SUB ? FlipSign(b)
+             : operation == FPU::FPU_OP::FMA ? c
+             :                                 product_signed_zero;  // MUL (and unused for the others)
+    return inputs;
+}
+
+// Multiplies the significands (exact, up to 48 bits)
+Product Multiply(const Unpacked& ua, const Unpacked& ub)
+{
+    Product product;
+    product.sign = ua.sign != ub.sign;
+    product.sig = ua.sig * ub.sig;
+    product.exp = ua.exp + ub.exp;
+    return product;
+}
+
+// Aligns product and addend.
+// The window puts the larger term's leading bit at bit 124. The smaller term keeps at
+// least 76 bits below it; anything shifted further out only matters as a sticky bit.
+// A zero term gets a very low exponent so it never sets the window.
+AlignedTerms AlignTerms(const Product& product, const Unpacked& uc)
+{
     const int zero_top = -1000;
-    int product_top = product_sig != 0 ? product_exp + BitLength(product_sig) : zero_top;
+    int product_top = product.sig != 0 ? product.exp + BitLength(product.sig) : zero_top;
     int addend_top = uc.sig != 0 ? uc.exp + BitLength(uc.sig) : zero_top;
     bool product_larger = product_top >= addend_top;
-    int window_lsb = (product_larger ? product_top : addend_top) - 124;
 
-    u128 x = Align(product_sig, product_exp, window_lsb);
-    u128 y = Align(uc.sig, uc.exp, window_lsb);
+    AlignedTerms terms;
+    terms.product_sign = product.sign;
+    terms.addend_sign = uc.sign;
+    terms.window_lsb = (product_larger ? product_top : addend_top) - 124;
+    terms.product = Align(product.sig, product.exp, terms.window_lsb);
+    terms.addend = Align(uc.sig, uc.exp, terms.window_lsb);
+    return terms;
+}
 
-    // ---- Stage 4: add or subtract the magnitudes ----
-    bool subtract = product_sign != uc.sign;
+// Adds or subtracts the magnitudes
+Sum AddTerms(const AlignedTerms& terms, Rounding mode)
+{
+    u128 x = terms.product;
+    u128 y = terms.addend;
+    bool subtract = terms.product_sign != terms.addend_sign;
     u128 sum = x + y;
     u128 difference = x >= y ? x - y : y - x;
-    u128 mag = subtract ? difference : sum;
 
+    Sum result;
+    result.mag = subtract ? difference : sum;
+    result.exp = terms.window_lsb;
     // Sign: the product's when adding or when it is larger, the addend's when it is larger.
     // Exact cancellation (x == y while subtracting) gives +0, or -0 when rounding down.
-    bool sign = !subtract ? product_sign
-              : x > y     ? product_sign
-              : x < y     ? uc.sign
-              :             rounding_mode == Rounding::ROUND_DOWN;
+    result.sign = !subtract ? terms.product_sign
+                : x > y     ? terms.product_sign
+                : x < y     ? terms.addend_sign
+                :             mode == Rounding::ROUND_DOWN;
+    return result;
+}
 
-    // ---- Stage 5: round and pack ----
-    uint32_t rounded = RoundAndPack(sign, mag, window_lsb, rounding_mode);
-
-    // ---- Special values, from the operand flags (in parallel with stages 2-5) ----
+// Special values, from the operand flags
+SpecialResult DetectSpecial(const Unpacked& ua, const Unpacked& ub, const Unpacked& uc)
+{
+    bool product_sign = ua.sign != ub.sign;
     bool product_inf = ua.is_inf || ub.is_inf;
     bool invalid = ua.is_nan || ub.is_nan || uc.is_nan                       // NaN operand
                 || (ua.is_inf && ub.is_zero) || (ub.is_inf && ua.is_zero)    // Inf * 0
@@ -201,11 +226,21 @@ float FPU::FusedMultiplyAdd(float a, float b, float c) const
 
     uint32_t infinite_bits = ((uint32_t)infinite_sign << 31) | INF_BITS;
 
-    // ---- Output mux ----
-    uint32_t result = invalid  ? QNAN_BITS
-                    : infinite ? infinite_bits
-                    :            rounded;
-    return std::bit_cast<float>(result);
+    SpecialResult special;
+    special.is_special = invalid || infinite;
+    special.bits = invalid ? QNAN_BITS : infinite_bits;
+    return special;
+}
+
+// Rounding mode of a conversion: from the instruction, or the rounding_mode register
+Rounding SelectConvertMode(FPU::FPU_CONVERT convert, Rounding rounding_mode)
+{
+    return convert == FPU::FPU_CONVERT::RINT  ? Rounding::ROUND_NEAREST_EVEN
+         : convert == FPU::FPU_CONVERT::ROUND ? Rounding::ROUND_NEAREST_AWAY
+         : convert == FPU::FPU_CONVERT::TRUNC ? Rounding::ROUND_TOWARD_ZERO
+         : convert == FPU::FPU_CONVERT::FLOOR ? Rounding::ROUND_DOWN
+         : convert == FPU::FPU_CONVERT::CEIL  ? Rounding::ROUND_UP
+         :                                      rounding_mode;  // CURRENT
 }
 
 // Float-to-int converter: rounds a to an integer in the given mode and saturates to the
@@ -257,49 +292,70 @@ static float IntToFloat(int32_t i, Rounding mode)
     return std::bit_cast<float>(bits);
 }
 
-float FPU::Execute(float a, float b, FPU_OP operation, float c, FPU_CONVERT convert)
+// Units that do not use the FMA, and their output mux
+uint32_t ExecuteNonFma(float a, FPU::FPU_OP operation, Rounding convert_mode)
 {
-    assert(operation >= FPU_OP::ADD && operation <= FPU_OP::CVTIF && "Invalid FPU operation");
-
     uint32_t a_bits = std::bit_cast<uint32_t>(a);
-    uint32_t b_bits = std::bit_cast<uint32_t>(b);
 
-    // ---- FMA input muxes ----
-    bool uses_product = operation == FPU_OP::MUL || operation == FPU_OP::FMA;
-    uint32_t product_signed_zero_bits = (a_bits ^ b_bits) & SIGN_BIT;  // Zero with the sign of a * b
-    float product_signed_zero = std::bit_cast<float>(product_signed_zero_bits);
-    float fma_a = a;
-    float fma_b = uses_product ? b : 1.0f;
-    float fma_c = operation == FPU_OP::ADD ? b
-                : operation == FPU_OP::SUB ? FlipSign(b)
-                : operation == FPU_OP::FMA ? c
-                :                            product_signed_zero;  // MUL (and unused for the others)
-
-    float fma_result = FusedMultiplyAdd(fma_a, fma_b, fma_c);
-
-    // ---- Converters: rounding mode from the instruction, or the rounding_mode register ----
-    Rounding convert_mode = convert == FPU_CONVERT::RINT  ? Rounding::ROUND_NEAREST_EVEN
-                          : convert == FPU_CONVERT::ROUND ? Rounding::ROUND_NEAREST_AWAY
-                          : convert == FPU_CONVERT::TRUNC ? Rounding::ROUND_TOWARD_ZERO
-                          : convert == FPU_CONVERT::FLOOR ? Rounding::ROUND_DOWN
-                          : convert == FPU_CONVERT::CEIL  ? Rounding::ROUND_UP
-                          :                                 rounding_mode;  // CURRENT
-
+    // ---- Converters ----
     int32_t a_int = std::bit_cast<int32_t>(a);
     float cvtif_result = IntToFloat(a_int, convert_mode);
-
     int32_t cvtfi_int = FloatToInt(a, convert_mode);
-    float cvtfi_result = std::bit_cast<float>(cvtfi_int);  // The int32's bits
 
     // NEG and ABS only change the sign bit
     float neg_result = FlipSign(a);
     uint32_t abs_bits = a_bits & ~SIGN_BIT;
-    float abs_result = std::bit_cast<float>(abs_bits);
+
+    return operation == FPU::FPU_OP::NEG   ? std::bit_cast<uint32_t>(neg_result)
+         : operation == FPU::FPU_OP::ABS   ? abs_bits
+         : operation == FPU::FPU_OP::CVTFI ? std::bit_cast<uint32_t>(cvtfi_int)  // The int32's bits
+         :                                   std::bit_cast<uint32_t>(cvtif_result);
+}
+
+bool UsesFma(FPU::FPU_OP operation)
+{
+    return operation == FPU::FPU_OP::ADD || operation == FPU::FPU_OP::SUB ||
+           operation == FPU::FPU_OP::MUL || operation == FPU::FPU_OP::FMA;
+}
+
+}
+
+using namespace FPUStages;
+
+// FMA unit: a * b + c with a single rounding
+float FPU::FusedMultiplyAdd(float a, float b, float c) const
+{
+    // ---- Stage 1: decode the three operands ----
+    Unpacked ua = Unpack(a);
+    Unpacked ub = Unpack(b);
+    Unpacked uc = Unpack(c);
+
+    // ---- Stage 2: multiply, and detect the special values ----
+    Product product = Multiply(ua, ub);
+    SpecialResult special = DetectSpecial(ua, ub, uc);
+
+    // ---- Stage 3: align product and addend ----
+    AlignedTerms terms = AlignTerms(product, uc);
+
+    // ---- Stage 4: add or subtract the magnitudes ----
+    Sum sum = AddTerms(terms, rounding_mode);
+
+    // ---- Stage 5: round and pack, then output mux ----
+    uint32_t rounded = RoundAndPack(sum.sign, sum.mag, sum.exp, rounding_mode);
+    uint32_t result = special.is_special ? special.bits : rounded;
+    return std::bit_cast<float>(result);
+}
+
+float FPU::Execute(float a, float b, FPU_OP operation, float c, FPU_CONVERT convert)
+{
+    assert(operation >= FPU_OP::ADD && operation <= FPU_OP::CVTIF && "Invalid FPU operation");
+
+    FmaInputs fma = SelectFmaInputs(a, b, c, operation);
+    float fma_result = FusedMultiplyAdd(fma.a, fma.b, fma.c);
+
+    Rounding convert_mode = SelectConvertMode(convert, rounding_mode);
+    uint32_t non_fma_bits = ExecuteNonFma(a, operation, convert_mode);
 
     // ---- Output mux ----
-    return operation == FPU_OP::NEG   ? neg_result
-         : operation == FPU_OP::ABS   ? abs_result
-         : operation == FPU_OP::CVTFI ? cvtfi_result
-         : operation == FPU_OP::CVTIF ? cvtif_result
-         :                              fma_result;
+    return UsesFma(operation) ? fma_result : std::bit_cast<float>(non_fma_bits);
 }

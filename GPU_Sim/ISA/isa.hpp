@@ -2,12 +2,17 @@
 #ifndef ISA_HPP
 #define ISA_HPP
 
+#include <cstdint>
 #include <string_view>
+#include <utility>
 #include <unordered_map>
 #include <array>
 
 namespace ISA
 {
+
+constexpr uint32_t NUM_REGISTERS = 32; // Per thread: $0 to $31
+constexpr uint32_t NUM_CONSTANTS = 32; // Shared by every thread: C0 to C31
 
 /*
  
@@ -17,39 +22,42 @@ namespace ISA
  1000 0000  = Vector
  x100 0000  = Immediate
  
- Format    0000 0000  XY00 0000  0000 0000  0000 0000
- S/VOP3    OP.......    DST/SRC  SRC2.....  SRC1.....
- S/VOP2    OP.......    DST....  SRC2.....  SRC1.....
- S/VOPK    OP.......    DST/SRC  SIMM16..............
- S/VOP1    OP.......    DST....  SRC1.....
+ Format    0000 0000  XY  00 000  0 0000 0  000 000  0 0000
+ S/VOP3    OP.......      DST...  SRCA....  SRCB...  SRCC..
+ S/VOP2    OP.......      DST...  SRCA....  SRCB...
+ S/VOP1    OP.......      DST...  SRCA....
+ S/VOPC2   OP.......              SRCA....  SRCB...
  
- S/VOPC2   OP.......             SRC2.....  SRC1.....
- S/VOPCK   OP.......    SRC....  SIMM16..............
+ Format    0000 0000  XY  00 000  0  0000 0000 0000 0000
+ S/VOPK    OP.......      DST/SRC    IMM16..............
+ S/VOPCK   OP.......      SRC...     IMM16..............
  
  X = predicated operation -> only executes based on COND flag
  Y = Polarity of cond flag check -> 0 : COND=0, 1 : COND=1
  
- // SRC register modes (only for SRC1 and SRC2)
- 00xx xxxx : normal register
- 10xx xxxx : constant buffer
+ // Source modes (only for SRCA and SRCB)
+ 0x xxxx : register $0 to $31
+ 1x xxxx : constant C0 to C31
  */
 
 constexpr uint32_t L_OPCODE   = 8;
 constexpr uint32_t L_COND_DEC = 2;
-constexpr uint32_t L_DEST     = 6;
+constexpr uint32_t L_DEST     = 5;
 constexpr uint32_t L_SRCA     = 6;
 constexpr uint32_t L_SRCB     = 6;
-constexpr uint32_t L_SIMM16   = 16;
-constexpr uint32_t L_SRCC     = 8;
+constexpr uint32_t L_SRCC     = 5;
+constexpr uint32_t L_SIMM16   = 16; // Replaces SRCA, SRCB and SRCC
 
-constexpr uint32_t L_INSTRUCTION = L_OPCODE + L_COND_DEC + L_DEST + L_SIMM16 + L_SRCC;
+constexpr uint32_t L_INSTRUCTION = L_OPCODE + L_COND_DEC + L_DEST + L_SRCA + L_SRCB + L_SRCC;
 constexpr uint32_t NUM_OPCODES   = 1 << L_OPCODE;
+static_assert(L_INSTRUCTION == 32);
 
 constexpr uint64_t OPCODE_MASK   = 0xFF000000;
 constexpr uint64_t COND_DEC_MASK = 0x00C00000;
-constexpr uint64_t DEST_MASK     = 0x003F0000;
-constexpr uint64_t SRCA_MASK     = 0x00003F00;
-constexpr uint64_t SRCB_MASK     = 0x0000003F;
+constexpr uint64_t DEST_MASK     = 0x003E0000;
+constexpr uint64_t SRCA_MASK     = 0x0001F800;
+constexpr uint64_t SRCB_MASK     = 0x000007E0;
+constexpr uint64_t SRCC_MASK     = 0x0000001F;
 constexpr uint64_t SIMM_MASK     = 0x0000FFFF;
 
 constexpr uint32_t OPCODE_LOC    = __builtin_ctzl(OPCODE_MASK);
@@ -57,7 +65,11 @@ constexpr uint32_t COND_DEC_LOC  = __builtin_ctzl(COND_DEC_MASK);
 constexpr uint32_t DEST_LOC      = __builtin_ctzl(DEST_MASK);
 constexpr uint32_t SRCA_LOC      = __builtin_ctzl(SRCA_MASK);
 constexpr uint32_t SRCB_LOC      = __builtin_ctzl(SRCB_MASK);
+constexpr uint32_t SRCC_LOC      = __builtin_ctzl(SRCC_MASK);
 constexpr uint32_t SIMM_LOC      = __builtin_ctzl(SIMM_MASK);
+
+// In SRCA and SRCB: the source is a constant, not a register
+constexpr uint32_t SRC_IS_CONSTANT = 0x20;
 
 constexpr uint32_t CORE_OPRT_MASK = 0x2F000000;
 constexpr uint32_t SFU_OPRT_MASK  = 0x07000000;
@@ -106,9 +118,9 @@ constexpr uint32_t SFU_OPRT_LOC  = __builtin_ctzl(SFU_OPRT_MASK);
  //V_SAMPLE_F32    |     0x9B      |     0x00      |     0x00      |     0x00      |  reg[D,D+4] = sample(A,B)
  //V_STORE_B32     |     0x9C      |     0x00      |     0x00      |     ----      |  mem[D] = A
  
- |----  VOP3 ----|     0xA0      |
- V_FMA_F32       |     0xA1      |     0x00      |     0x00      |     0x00      |  D=A*B+D
- V_CLAMP_F32     |     0xA2      |     0x00      |     0x00      |     0x00      |  D= B <= D <= C
+ |----  VOP3 ----|     0xA0      |               |               |               |--- Source C --|
+ V_FMA_F32       |     0xA1      |     0x00      |     0x00      |     0x00      |     0x00      |  D=A*B+C
+ V_CLAMP_F32     |     0xA2      |     0x00      |     0x00      |     0x00      |     0x00      |  D=max(B,min(A,C))
  
  |---- VOP2K ----|     0xD0      |
  V_ADDK_F16      |     0xD1      |     0x00      |             FIMM16            |  D=D+F32(FIMM16)
@@ -116,28 +128,29 @@ constexpr uint32_t SFU_OPRT_LOC  = __builtin_ctzl(SFU_OPRT_MASK);
  V_MINK_F16      |     0xD4      |     0x00      |             FIMM16            |  D=min(D,F32(FIMM16))
  V_MAXK_F16      |     0xD5      |     0x00      |             FIMM16            |  D=max(D,F32(FIMM16))
  
- |---- VOP1K ----|     0xDA      |
+ |---- VOP1K ----|     0xDF      |
  V_MOVK_F16      |     0xDF      |     0x00      |             FIMM16            |  D=F32(FIMM16)
  
  |--  SPECIALK --|     0xDA      |
  V_OUTPUTK_F16   |     0xDA      |     0x00      |             FIMM16            |  OUT[D]=F32(FIMM16)
  
  
+ // Comparisons follow IEEE 754: with a NaN they are all false, except NEQ
  |---  VOPC2  ---|     0xB0      |
- V_LT_F32        |     0xB1      |     ----      |     0x00      |     0x00      |  VCC=(A-B); COND=(!vcc.zero & vcc.overflow)
- V_LTE_F32       |     0xB2      |     ----      |     0x00      |     0x00      |  VCC=(A-B); COND=(vcc.zero | vcc.overflow)
- V_EQ_F32        |     0xB3      |     ----      |     0x00      |     0x00      |  VCC=(A-B); COND=(vcc.zero)
- V_GTE_F32       |     0xB4      |     ----      |     0x00      |     0x00      |  VCC=(A-B); COND=(vcc.zero | !vcc.overflow)
- V_GT_F32        |     0xB5      |     ----      |     0x00      |     0x00      |  VCC=(A-B); COND=(!vcc.zero & !vcc.overflow)
- V_NEQ_F32       |     0xB6      |     ----      |     0x00      |     0x00      |  VCC=(A-B); COND=(!vcc.zero)
+ V_LT_F32        |     0xB1      |     ----      |     0x00      |     0x00      |  COND=(A<B)
+ V_LTE_F32       |     0xB2      |     ----      |     0x00      |     0x00      |  COND=(A<=B)
+ V_EQ_F32        |     0xB3      |     ----      |     0x00      |     0x00      |  COND=(A==B)
+ V_GTE_F32       |     0xB4      |     ----      |     0x00      |     0x00      |  COND=(A>=B)
+ V_GT_F32        |     0xB5      |     ----      |     0x00      |     0x00      |  COND=(A>B)
+ V_NEQ_F32       |     0xB6      |     ----      |     0x00      |     0x00      |  COND=(A!=B)
  
  |---  VOPCK  ---|     0xE0      |
- V_LTK_F16       |     0xE1      |     0x00      |             FIMM16            |  VCC=(D-F32(FIMM16)); COND=(!vcc.zero & vcc.overflow)
- V_LTEK_F16      |     0xE2      |     0x00      |             FIMM16            |  VCC=(D-F32(FIMM16)); COND=(vcc.zero | vcc.overflow)
- V_EQK_F16       |     0xE3      |     0x00      |             FIMM16            |  VCC=(D-F32(FIMM16)); COND=(vcc.zero)
- V_GTEK_F16      |     0xE4      |     0x00      |             FIMM16            |  VCC=(D-F32(FIMM16)); COND=(vcc.zero | !vcc.overflow)
- V_GTK_F16       |     0xE5      |     0x00      |             FIMM16            |  VCC=(D-F32(FIMM16)); COND=(!vcc.zero & !vcc.overflow)
- V_NEQK_F16      |     0xE6      |     0x00      |             FIMM16            |  VCC=(D-F32(FIMM16)); COND=(!vcc.zero)
+ V_LTK_F16       |     0xE1      |     0x00      |             FIMM16            |  COND=(D<F32(FIMM16))
+ V_LTEK_F16      |     0xE2      |     0x00      |             FIMM16            |  COND=(D<=F32(FIMM16))
+ V_EQK_F16       |     0xE3      |     0x00      |             FIMM16            |  COND=(D==F32(FIMM16))
+ V_GTEK_F16      |     0xE4      |     0x00      |             FIMM16            |  COND=(D>=F32(FIMM16))
+ V_GTK_F16       |     0xE5      |     0x00      |             FIMM16            |  COND=(D>F32(FIMM16))
+ V_NEQK_F16      |     0xE6      |     0x00      |             FIMM16            |  COND=(D!=F32(FIMM16))
  
  
  
@@ -213,7 +226,7 @@ const std::unordered_map<uint32_t, INST_TYPE> OPCODE_TO_INST_TYPE =
     
     {0xDF, INST_TYPE::VOP1K},
     
-    //{0xDA, INST_TYPE::VOPWRK},
+    {0xDA, INST_TYPE::VOPWRK},
     
     {0xB0, INST_TYPE::VOPC2},
     {0xB1, INST_TYPE::VOPC2},
@@ -238,19 +251,20 @@ enum OP_SRC : uint8_t
     OP_REGD,
     OP_REGA,
     OP_REGB,
+    OP_REGC,
     OP_IMM
 };
 
-// Operand collector modes
-//        | DEST  | OPA   | OPB   | OPC   |
+// Operand collector modes (reg_a and reg_b can also be constants)
+//        | DEST  | OPA   | OPB   | OPC   |
 // NONE   |  ---  |  ---  |  ---  |  ---  |
 // VOP1   | reg_d | reg_a |  ---  |  ---  |
 // VOP2   | reg_d | reg_a | reg_b |  ---  |
-// VOP3   | reg_d | reg_a | reg_b | reg_d |
-// VOP1K  | reg_d | IMM32 |  ---  |  ---  |
-// VOP2K  | reg_d | reg_d | IMM32 |  ---  |
-// VOPC2  |  ---  | reg_a | reg_b |  ---  |
-// VOPCK  |  ---  | reg_d | IMM32 |  ---  |
+// VOP3   | reg_d | reg_a | reg_b | reg_c |
+// VOP1K  | reg_d | IMM32 |  ---  |  ---  |
+// VOP2K  | reg_d | reg_d | IMM32 |  ---  |
+// VOPC2  |  ---  | reg_a | reg_b |  ---  |
+// VOPCK  |  ---  | reg_d | IMM32 |  ---  |
 // VOPWR  | reg_d | reg_a |  ---  |  ---  |
 // VOPWRK | reg_d | IMM32 |  ---  |  ---  |
 const std::unordered_map<INST_TYPE, OP_SRC> INST_TYPE_TO_OPA_SRC =
@@ -284,7 +298,7 @@ const std::unordered_map<INST_TYPE, OP_SRC> INST_TYPE_TO_OPC_SRC =
     {INST_TYPE::NONE, OP_NONE},
     {INST_TYPE::VOP1, OP_NONE},
     {INST_TYPE::VOP2, OP_NONE},
-    {INST_TYPE::VOP3, OP_REGD},
+    {INST_TYPE::VOP3, OP_REGC},
     {INST_TYPE::VOP1K, OP_NONE},
     {INST_TYPE::VOP2K, OP_NONE},
     {INST_TYPE::VOPC2, OP_NONE},
@@ -389,6 +403,8 @@ enum OPRT
     
     OPRT_CVTFI,
     OPRT_CVTIF,
+    
+    OPRT_CMP, // Only sets the flag, see CONDS
 };
 
 enum SFU_OPRT
@@ -522,31 +538,31 @@ constexpr std::array<Decoded, NUM_OPCODES> CreateDecodeTable()
 //
 //    /// Vector VOPC2
 //    {"V_LT_F32", {0xB1, INST_TYPE::VOPC2}},
-    decode_table[0xB1] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, COND_LT);
+    decode_table[0xB1] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_LT);
 //    {"V_LTE_F32", {0xB2, INST_TYPE::VOPC2}},
-    decode_table[0xB2] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_LTE);
+    decode_table[0xB2] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_LTE);
 //    {"V_EQ_F32", {0xB3, INST_TYPE::VOPC2}},
-    decode_table[0xB3] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_EQ);
+    decode_table[0xB3] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_EQ);
 //    {"V_GTE_F32", {0xB4, INST_TYPE::VOPC2}},
-    decode_table[0xB4] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_GTE);
+    decode_table[0xB4] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_GTE);
 //    {"V_GT_F32", {0xB5, INST_TYPE::VOPC2}},
-    decode_table[0xB5] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_GT);
+    decode_table[0xB5] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_GT);
 //    {"V_NEQ_F32", {0xB6, INST_TYPE::VOPC2}},
-    decode_table[0xB6] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_NEQ);
+    decode_table[0xB6] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_NEQ);
 //
 //    /// Vector VOPCK
 //    {"V_LTK_F16", {0xE1, INST_TYPE::VOPCK}},
-    decode_table[0xE1] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_LT);
+    decode_table[0xE1] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_LT);
 //    {"V_LTEK_F16", {0xE2, INST_TYPE::VOPCK}},
-    decode_table[0xE2] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_LTE);
+    decode_table[0xE2] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_LTE);
 //    {"V_EQK_F16", {0xE3, INST_TYPE::VOPCK}},
-    decode_table[0xE3] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_EQ);
+    decode_table[0xE3] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_EQ);
 //    {"V_GTEK_F16", {0xE4, INST_TYPE::VOPCK}},
-    decode_table[0xE4] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_GTE);
+    decode_table[0xE4] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_GTE);
 //    {"V_GTK_F16", {0xE5, INST_TYPE::VOPCK}},
-    decode_table[0xE5] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_GT);
+    decode_table[0xE5] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_GT);
 //    {"V_NEQK_F16", {0xE6, INST_TYPE::VOPCK}},
-    decode_table[0xE6] = GenerateDecodeSignals(RES_SEL_0, OPRT_SUB, 0, 1, 0, COND_NEQ);
+    decode_table[0xE6] = GenerateDecodeSignals(RES_SEL_0, OPRT_CMP, 0, 1, 0, COND_NEQ);
     
     return decode_table;
 }

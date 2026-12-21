@@ -2,179 +2,205 @@
 #ifndef CORE_HPP
 #define CORE_HPP
 
-#include "../ISA/isa.hpp"
-
+#include <bit>
+#include <cmath>
 #include <cstdint>
-#include <memory>
+#include <cstring>
 
-#define CORE_PIPELINE_CYCLES 5
+#include "params.hpp"
 
-#define NUM_THREADS 16
+#include "../ISA/isa.hpp"
+#include "../FPU/pipelined_fpu.hpp"
 
+#define CORE_PIPELINE_CYCLES FPU_PIPELINE_STAGES
+
+namespace HLSimul
+{
+
+// One pipelined FPU per thread. Operations the FPU does not have (MIN, MAX, CLAMP, FLOOR, CEIL,
+// ROUND, MOV, comparisons) are computed beside it and travel down a pipeline of the same length.
 class Core
 {
 public:
     
     struct Input
     {
-        uint8_t opcode;
+        // From dispatcher
+        bool start;
+        
+        // From the selected OC
+        uint8_t warp_idx;
+        uint8_t reg_d;
         uint8_t oprt;
         uint8_t res_sel;
-        bool wb, vccwb;
+        bool wb, vccwb, is_output;
         uint8_t cond;
-        
         uint32_t opa[NUM_THREADS], opb[NUM_THREADS], opc[NUM_THREADS];
+        
+        // From FlagRegs
+        bool thread_enable[NUM_THREADS];
     }
-    __input;
+    __input = {};
     
     struct Output
     {
+        bool valid;
+        uint8_t warp_idx;
+        uint8_t reg_d;
+        
         uint32_t res[NUM_THREADS];
         bool cond_res[NUM_THREADS];
         
+        // Per thread destination: register file, VCC or ROP
         bool res_wb[NUM_THREADS];
         bool res_vccwb[NUM_THREADS];
+        bool res_output[NUM_THREADS];
     }
-    __output;
+    __output = {};
     
     struct Internal
     {
+        // Travels along the FPUs
+        struct Stage
+        {
+            bool valid;
+            uint8_t warp_idx;
+            uint8_t reg_d;
+            bool wb, vccwb, is_output;
+            bool thread_enable[NUM_THREADS];
+            
+            bool res_from_fpu;
+            uint32_t bypass_res[NUM_THREADS];
+            bool cond_res[NUM_THREADS];
+        }
+        stages[CORE_PIPELINE_CYCLES];
     }
-    __internal;
+    __internal = {};
+    
+    PipelinedFPU fpus[NUM_THREADS];
+    
+    void Reset()
+    {
+        __internal = {};
+        for (PipelinedFPU& fpu : fpus)
+            fpu.Reset();
+    }
+    
+    void Comb()
+    {
+        const Internal::Stage& last = __internal.stages[CORE_PIPELINE_CYCLES - 1];
+        
+        __output.valid = last.valid;
+        __output.warp_idx = last.warp_idx;
+        __output.reg_d = last.reg_d;
+        
+        for (int i = 0; i < NUM_THREADS; ++i)
+        {
+            fpus[i].Comb();
+            float fpu_res = fpus[i].__output.res;
+            
+            __output.res[i] = last.res_from_fpu ? std::bit_cast<uint32_t>(fpu_res) : last.bypass_res[i];
+            __output.cond_res[i] = last.cond_res[i];
+            
+            bool enable = last.valid && last.thread_enable[i];
+            __output.res_wb[i] = enable && last.wb;
+            __output.res_vccwb[i] = enable && last.vccwb;
+            __output.res_output[i] = enable && last.is_output;
+        }
+    }
     
     void Simulate()
     {
-        auto Exec = [&](uint32_t opai, uint32_t opbi, uint32_t opci, uint8_t oprt)->float
-        {
-            float opa = *reinterpret_cast<float*>(&opai);
-            uint32_t opa_cvtfi = (uint32_t)opa;
-            float opb = *reinterpret_cast<float*>(&opbi);
-            float opc = *reinterpret_cast<float*>(&opci);
-            
-            switch(oprt)
-            {
-                case ISA::OPRT_ABS:
-                    return fabs(opa);
-                case ISA::OPRT_NEG:
-                    return -opa;
-                case ISA::OPRT_FLOOR:
-                    return floor(opa);
-                case ISA::OPRT_CEIL:
-                    return std::ceil(opa);
-                case ISA::OPRT_ROUND:
-                    return std::round(opa);
-                    
-                case ISA::OPRT_ADD:
-                    return opa + opb;
-                case ISA::OPRT_SUB:
-                    return opa - opb;
-                case ISA::OPRT_MUL:
-                    return opa * opb;
-                case ISA::OPRT_MIN:
-                    return std::fminf(opa, opb);
-                case ISA::OPRT_MAX:
-                    return std::fmaxf(opa, opb);
-                    
-                case ISA::OPRT_FMA:
-                    return opa * opb + opc;
-                case ISA::OPRT_CLAMP:
-                    return std::fmaxf(opb, std::fminf(opa, opc));
-                    
-                case ISA::OPRT_CVTFI:
-                    return *reinterpret_cast<float*>(&opa_cvtfi);
-                case ISA::OPRT_CVTIF:
-                    return (float)opai;
-                    
-                default: return 0.0f;
-            };
-            
-            return 0.0f;
-        };
+        for (int s = CORE_PIPELINE_CYCLES - 1; s > 0; --s)
+            __internal.stages[s] = __internal.stages[s - 1];
         
-        auto ComputeVccFlags = [](float fpu_res, uint8_t cond)->bool
-        {
-            bool overflow = fpu_res < 0.0f;
-            bool zero = fpu_res == 0.0f;
-            
-            bool cond_res = false;
-            
-            switch (cond)
-            {
-                case ISA::COND_LT:
-                    cond_res = !zero & overflow;
-                    break;
-                case ISA::COND_LTE:
-                    cond_res = zero | overflow;
-                    break;
-                case ISA::COND_EQ:
-                    cond_res = zero;
-                    break;
-                case ISA::COND_GTE:
-                    cond_res = zero | !overflow;
-                    break;
-                case ISA::COND_GT:
-                    cond_res = !zero & !overflow;
-                    break;
-                case ISA::COND_NEQ:
-                    cond_res = !zero;
-                    break;
-                default:
-                    cond_res = 0;
-            };
-            
-            return cond_res;
-        };
+        FPU::FPU_OP fpu_op = FPU::FPU_OP::ADD;
+        bool is_fpu_op = SelectFpuOp(__input.oprt, fpu_op);
         
-        for(int i = 0; i < NUM_THREADS; ++i)
+        Internal::Stage& first = __internal.stages[0];
+        first.valid = __input.start;
+        first.warp_idx = __input.warp_idx;
+        first.reg_d = __input.reg_d;
+        first.wb = __input.wb;
+        first.vccwb = __input.vccwb;
+        first.is_output = __input.is_output;
+        first.res_from_fpu = __input.res_sel == ISA::RES_SEL_FPU && is_fpu_op;
+        std::memcpy(first.thread_enable, __input.thread_enable, sizeof(first.thread_enable));
+        
+        for (int i = 0; i < NUM_THREADS; ++i)
         {
-            float fpu_res = Exec(__input.opa[i], __input.opb[i], __input.opc[i], __input.oprt);
+            float opa = std::bit_cast<float>(__input.opa[i]);
+            float opb = std::bit_cast<float>(__input.opb[i]);
+            float opc = std::bit_cast<float>(__input.opc[i]);
             
-            bool cond_res = ComputeVccFlags(fpu_res, __input.cond);
+            first.bypass_res[i] = __input.res_sel == ISA::RES_SEL_OPA ? __input.opa[i]
+                                : __input.res_sel == ISA::RES_SEL_FPU ? std::bit_cast<uint32_t>(ExecBypass(opa, opb, opc, __input.oprt))
+                                :                                       0;
             
-            uint32_t res;
-            float zerof = 0.0f;
-            switch (__input.res_sel)
-            {
-                case ISA::RES_SEL_0:
-                    res = *reinterpret_cast<uint32_t*>(&zerof);
-                    break;
-                case ISA::RES_SEL_OPA:
-                    res = __input.opa[i];
-                    break;
-                case ISA::RES_SEL_FPU:
-                    res = *reinterpret_cast<uint32_t*>(&fpu_res);
-                    break;
-                default:
-                    res = *reinterpret_cast<uint32_t*>(&zerof);
-                    break;
-            }
-
-            int write_idx_simul = (write_idx++) % CORE_PIPELINE_CYCLES;
-            res_buffer_simul[write_idx_simul][i] = res;
-            cond_res_buffer_simul[write_idx_simul][i] = cond_res;
-            wb_buffer_simul[write_idx_simul][i] = __input.wb;
-            vccwb_buffer_simul[write_idx_simul][i] = __input.vccwb;
+            first.cond_res[i] = Compare(opa, opb, __input.cond);
+            
+            fpus[i].__input.valid = __input.start && is_fpu_op;
+            fpus[i].__input.op = fpu_op;
+            fpus[i].__input.convert = fpu_op == FPU::FPU_OP::CVTFI ? FPU::FPU_CONVERT::TRUNC : FPU::FPU_CONVERT::CURRENT;
+            fpus[i].__input.rounding_mode = FPU::FPU_ROUNDING::ROUND_NEAREST_EVEN;
+            fpus[i].__input.a = opa;
+            fpus[i].__input.b = opb;
+            fpus[i].__input.c = opc;
+            fpus[i].Simulate(true); // Core::Simulate() is the rising clock edge
         }
-        
-        int read_idx_simul = (read_idx++) % CORE_PIPELINE_CYCLES;
-        std::memcpy(__output.res, res_buffer_simul[read_idx_simul], sizeof(__output.res));
-        std::memcpy(__output.cond_res, cond_res_buffer_simul[read_idx_simul], sizeof(__output.cond_res));
-        std::memcpy(__output.res_wb, wb_buffer_simul[read_idx_simul], sizeof(__output.res_wb));
-        std::memcpy(__output.res_vccwb, vccwb_buffer_simul[read_idx_simul], sizeof(__output.res_vccwb));
-        
     }
     
 private:
     
-    uint8_t write_idx = 0, read_idx = 1;
+    // Returns false if the FPU does not have this operation
+    static bool SelectFpuOp(uint8_t oprt, FPU::FPU_OP& op)
+    {
+        switch (oprt)
+        {
+            case ISA::OPRT_ABS:   op = FPU::FPU_OP::ABS;   return true;
+            case ISA::OPRT_NEG:   op = FPU::FPU_OP::NEG;   return true;
+            case ISA::OPRT_ADD:   op = FPU::FPU_OP::ADD;   return true;
+            case ISA::OPRT_SUB:   op = FPU::FPU_OP::SUB;   return true;
+            case ISA::OPRT_MUL:   op = FPU::FPU_OP::MUL;   return true;
+            case ISA::OPRT_FMA:   op = FPU::FPU_OP::FMA;   return true;
+            case ISA::OPRT_CVTFI: op = FPU::FPU_OP::CVTFI; return true;
+            case ISA::OPRT_CVTIF: op = FPU::FPU_OP::CVTIF; return true;
+            default:              return false;
+        };
+    }
     
-    uint32_t res_buffer_simul[CORE_PIPELINE_CYCLES][NUM_THREADS];
-    bool cond_res_buffer_simul[CORE_PIPELINE_CYCLES][NUM_THREADS];
+    static float ExecBypass(float opa, float opb, float opc, uint8_t oprt)
+    {
+        switch (oprt)
+        {
+            case ISA::OPRT_FLOOR: return std::floor(opa);
+            case ISA::OPRT_CEIL:  return std::ceil(opa);
+            case ISA::OPRT_ROUND: return std::round(opa);
+            case ISA::OPRT_MIN:   return std::fminf(opa, opb);
+            case ISA::OPRT_MAX:   return std::fmaxf(opa, opb);
+            case ISA::OPRT_CLAMP: return std::fmaxf(opb, std::fminf(opa, opc));
+            default:              return 0.0f;
+        };
+    }
     
-    bool wb_buffer_simul[CORE_PIPELINE_CYCLES][NUM_THREADS];
-    bool vccwb_buffer_simul[CORE_PIPELINE_CYCLES][NUM_THREADS];
-    
+    // IEEE 754: a comparison with a NaN is false, except NEQ.
+    // Hardware: an integer comparator and the NaN and zero checks, the FPU is not needed.
+    static bool Compare(float opa, float opb, uint8_t cond)
+    {
+        switch (cond)
+        {
+            case ISA::COND_LT:  return opa < opb;
+            case ISA::COND_LTE: return opa <= opb;
+            case ISA::COND_EQ:  return opa == opb;
+            case ISA::COND_GTE: return opa >= opb;
+            case ISA::COND_GT:  return opa > opb;
+            case ISA::COND_NEQ: return opa != opb;
+            default:            return false;
+        };
+    }
 };
+
+}
 
 
 #endif // !CORE_HPP

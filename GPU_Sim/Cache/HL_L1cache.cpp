@@ -38,10 +38,11 @@ bool HL_L1cache::ScheduleMSHR(uint32_t address, const std::function<void(uint32_
     else
     {
         // MSHR is already in-use
-        // Check if tag is the same
-        if (mshrs[mshr_set].tag == tag)
+        // Check if it is waiting for the same cache line
+        // (Comparing the tag is not enough: 4 cache sets share one MSHR set, so 4 different lines can have the same tag)
+        if (mshrs[mshr_set].block_addr == block_addr)
         {
-            // Tag is the same, add the request to MSHR entries
+            // Same cache line, add the request to MSHR entries
             uint8_t num_entries = mshrs[mshr_set].num_entries;
             if (num_entries < MSHR_NUM_WAYS)
             {

@@ -6,15 +6,18 @@
 
 #include "../Canvas.hpp"
 #include "../Rasterizer/HL_Rasterizer.hpp"
+#include "../Rasterizer/test_rast_shader.hpp"
 #include "Mesh/Mesh3D.hpp"
 
 const std::string TITLE = "Lumax Game Engine";
-const unsigned int WIDTH = 640;
-const unsigned int HEIGHT = 640;
+const unsigned int WIDTH = FRAMEBUFFER_WIDTH;
+const unsigned int HEIGHT = FRAMEBUFFER_HEIGHT;
+const float ASPECT_RATIO = (float)HEIGHT / (float)WIDTH; // Height over width, as the projection expects
 
 GPU::PrimitiveAssemblyDesc GPU::primitive_assembly;
 GPU::ViewportScissorDesc GPU::viewport_scissor;
 GPU::RasterizerDesc GPU::rasterizer;
+GPU::InterpolationDesc GPU::interpolation;
 GPU::BlendDesc GPU::blend;
 
 std::vector<Mesh3D> meshes;
@@ -154,7 +157,7 @@ void TestRenderer::Run()
 
 void TestRenderer::scene1()
 {
-    Matrix4f projection = Matrix4f().initProjection(70.0f, 0.5f, 100.0f);
+    Matrix4f projection = Matrix4f().initProjectionDX11(70.0f, ASPECT_RATIO, 0.5f, 100.0f);
     Matrix4f view = Matrix4f().initCamera(Vec3(0.0f, 0.0f, 1.0f), Vec3(0.0, 1.0f, 0.0f), Vec3(1.0f, 0.0f, 0.0f));
     
     std::array<Matrix4f, 2> transforms;
@@ -287,7 +290,7 @@ void TestRenderer::scene1()
 
 void TestRenderer::scene2()
 {
-    Matrix4f projection = Matrix4f().initProjection(70.0f, 0.5f, 100.0f);
+    Matrix4f projection = Matrix4f().initProjectionDX11(70.0f, ASPECT_RATIO, 0.5f, 100.0f);
     Matrix4f view = Matrix4f().initCamera(Vec3(0.0f, 0.0f, 1.0f), Vec3(0.0, 1.0f, 0.0f), Vec3(1.0f, 0.0f, 0.0f));
     
     std::array<Matrix4f, 2> transforms;

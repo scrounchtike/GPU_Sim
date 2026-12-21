@@ -14,65 +14,41 @@
 namespace SFU
 {
 
-float recp_coefficient_a0[64];
-float recp_coefficient_a1[64];
-float recp_coefficient_a2[64];
 float recp_max_error_a[64];
 int32_t recp_coefficient_a0fxp[64];
 int32_t recp_coefficient_a1fxp[64];
 int32_t recp_coefficient_a2fxp[64];
 
-float exp2_coefficient_a0[64];
-float exp2_coefficient_a1[64];
-float exp2_coefficient_a2[64];
 float exp2_max_error_a[64];
 int32_t exp2_coefficient_a0fxp[64];
 int32_t exp2_coefficient_a1fxp[64];
 int32_t exp2_coefficient_a2fxp[64];
 
-float log2_coefficient_a0[64];
-float log2_coefficient_a1[64];
-float log2_coefficient_a2[64];
 float log2_max_error_a[64];
 int32_t log2_coefficient_a0fxp[64];
 int32_t log2_coefficient_a1fxp[64];
 int32_t log2_coefficient_a2fxp[64];
 
-float cos_coefficient_a0[64];
-float cos_coefficient_a1[64];
-float cos_coefficient_a2[64];
 float cos_max_error_a[64];
 int32_t cos_coefficient_a0fxp[64];
 int32_t cos_coefficient_a1fxp[64];
 int32_t cos_coefficient_a2fxp[64];
 
-float recsqrt1_coefficient_a0[64];
-float recsqrt1_coefficient_a1[64];
-float recsqrt1_coefficient_a2[64];
 float recsqrt1_max_error_a[64];
 int32_t recsqrt1_coefficient_a0fxp[64];
 int32_t recsqrt1_coefficient_a1fxp[64];
 int32_t recsqrt1_coefficient_a2fxp[64];
 
-float recsqrt2_coefficient_a0[64];
-float recsqrt2_coefficient_a1[64];
-float recsqrt2_coefficient_a2[64];
 float recsqrt2_max_error_a[64];
 int32_t recsqrt2_coefficient_a0fxp[64];
 int32_t recsqrt2_coefficient_a1fxp[64];
 int32_t recsqrt2_coefficient_a2fxp[64];
 
-float sqrt1_coefficient_a0[64];
-float sqrt1_coefficient_a1[64];
-float sqrt1_coefficient_a2[64];
 float sqrt1_max_error_a[64];
 int32_t sqrt1_coefficient_a0fxp[64];
 int32_t sqrt1_coefficient_a1fxp[64];
 int32_t sqrt1_coefficient_a2fxp[64];
 
-float sqrt2_coefficient_a0[64];
-float sqrt2_coefficient_a1[64];
-float sqrt2_coefficient_a2[64];
 float sqrt2_max_error_a[64];
 int32_t sqrt2_coefficient_a0fxp[64];
 int32_t sqrt2_coefficient_a1fxp[64];
@@ -136,7 +112,7 @@ void ComputeCoefficients()
     sollya_lib_close();
 }
 
-void SollyaMinimaxSmallRange(float x_base, float width, sollya_obj_t f, sollya_obj_t degree, sollya_obj_t range_offset, float* tablec0, float* tablec1, float* tablec2, float* error, int32_t* tablec0fxp, int32_t* tablec1fxp, int32_t* tablec2fxp, int i, float c1_rescale, float c2_rescale)
+void SollyaMinimaxSmallRange(float x_base, float width, sollya_obj_t f, sollya_obj_t degree, sollya_obj_t range_offset, float* error, int32_t* tablec0fxp, int32_t* tablec1fxp, int32_t* tablec2fxp, int i, float c1_rescale, float c2_rescale)
 {
     // Fit directly in fixed point: c1 and c2 are per unit of the fit variable (the offset in
     // [0, width]), so they need the table's fraction bits plus the rescaling to t in [0,1)
@@ -159,10 +135,6 @@ void SollyaMinimaxSmallRange(float x_base, float width, sollya_obj_t f, sollya_o
     sollya_lib_get_constant_as_double(&c0, co0);
     sollya_lib_get_constant_as_double(&c1, co1);
     sollya_lib_get_constant_as_double(&c2, co2);
-    
-    tablec0[i] = c0;
-    tablec1[i] = c1;
-    tablec2[i] = c2;
     
     int64_t C0_fxp = std::llround(std::ldexp(c0, FXP_C0_FRAC));
     int64_t C1_fxp = std::llround(std::ldexp(c1, c1_frac));
@@ -274,7 +246,7 @@ void ComputeRecpCoeficients(sollya_obj_t degree)
         snprintf(buf, sizeof(buf), "1/(%1.20f + x)", x_base);
         sollya_obj_t fshifted = sollya_lib_parse_string(buf);
         
-        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, recp_coefficient_a0, recp_coefficient_a1, recp_coefficient_a2, recp_max_error_a, recp_coefficient_a0fxp, recp_coefficient_a1fxp, recp_coefficient_a2fxp, i, -6, -12);
+        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, recp_max_error_a, recp_coefficient_a0fxp, recp_coefficient_a1fxp, recp_coefficient_a2fxp, i, -6, -12);
         //sollya_obj_t p = sollya_lib_fpminimax(g, degree, formats, range_offset, NULL);
         sollya_lib_clear_obj(range_offset);
         sollya_lib_clear_obj(fshifted);
@@ -296,7 +268,7 @@ double width = 1.0 / 64.0;
         snprintf(buf, sizeof(buf), "2^(%1.20f + x)", x_base);
         sollya_obj_t fshifted = sollya_lib_parse_string(buf);
         
-        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, exp2_coefficient_a0, exp2_coefficient_a1, exp2_coefficient_a2, exp2_max_error_a, exp2_coefficient_a0fxp, exp2_coefficient_a1fxp, exp2_coefficient_a2fxp, i, -6, -12);
+        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, exp2_max_error_a, exp2_coefficient_a0fxp, exp2_coefficient_a1fxp, exp2_coefficient_a2fxp, i, -6, -12);
         //sollya_obj_t p = sollya_lib_fpminimax(g, degree, formats, range_offset, NULL);
         sollya_lib_clear_obj(range_offset);
         sollya_lib_clear_obj(fshifted);
@@ -318,7 +290,7 @@ double width = 1.0 / 64.0;
         snprintf(buf, sizeof(buf), "log2(%1.20f + x)", x_base);
         sollya_obj_t fshifted = sollya_lib_parse_string(buf);
         
-        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, log2_coefficient_a0, log2_coefficient_a1, log2_coefficient_a2, log2_max_error_a, log2_coefficient_a0fxp, log2_coefficient_a1fxp, log2_coefficient_a2fxp, i, -6, -12);
+        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, log2_max_error_a, log2_coefficient_a0fxp, log2_coefficient_a1fxp, log2_coefficient_a2fxp, i, -6, -12);
         //sollya_obj_t p = sollya_lib_fpminimax(g, degree, formats, range_offset, NULL);
         sollya_lib_clear_obj(range_offset);
         sollya_lib_clear_obj(fshifted);
@@ -327,15 +299,12 @@ double width = 1.0 / 64.0;
 
 void ComputeCosCoefficients(sollya_obj_t degree)
 {
-// Range [0,pi/2)
-    //double width = (M_PI/2.0) / 64.0;
-    double width = 1.0 / 32.0;
+    // cos(pi * x) for x in [0, 0.5): the first quarter of the period, the rest is symmetric
+    double width = 1.0 / 128.0;
     //double scale = std::pow(2,24);
     for (int i = 0; i < 64; ++i)
     {
-        //sollya_obj_t formats = sollya_lib_parse_string("[|single, single, single|]");
-        sollya_obj_t range_offset = sollya_lib_parse_string("[0; 1.0/32.0]");
-        //sollya_obj_t degree = sollya_lib_constant_from_double(2.0);
+        sollya_obj_t range_offset = sollya_lib_parse_string("[0; 1/128]");
         
         double x_base = i * width;
         
@@ -343,7 +312,7 @@ void ComputeCosCoefficients(sollya_obj_t degree)
         snprintf(buf, sizeof(buf), "cos((%1.20f + x) * pi)", x_base);
         sollya_obj_t fshifted = sollya_lib_parse_string(buf);
         
-        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, cos_coefficient_a0, cos_coefficient_a1, cos_coefficient_a2, cos_max_error_a, cos_coefficient_a0fxp, cos_coefficient_a1fxp, cos_coefficient_a2fxp, i, -5, -10);
+        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, cos_max_error_a, cos_coefficient_a0fxp, cos_coefficient_a1fxp, cos_coefficient_a2fxp, i, -7, -14);
         
         sollya_lib_clear_obj(range_offset);
         sollya_lib_clear_obj(fshifted);
@@ -366,7 +335,7 @@ void ComputeRecSqrtCoefficients(sollya_obj_t degree)
         snprintf(buf, sizeof(buf), "1/sqrt(%1.20f + x)", x_base);
         sollya_obj_t fshifted = sollya_lib_parse_string(buf);
         
-        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, recsqrt1_coefficient_a0, recsqrt1_coefficient_a1, recsqrt1_coefficient_a2, recsqrt1_max_error_a, recsqrt1_coefficient_a0fxp, recsqrt1_coefficient_a1fxp, recsqrt1_coefficient_a2fxp, i, -6, -12);
+        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, recsqrt1_max_error_a, recsqrt1_coefficient_a0fxp, recsqrt1_coefficient_a1fxp, recsqrt1_coefficient_a2fxp, i, -6, -12);
         //sollya_obj_t p = sollya_lib_fpminimax(g, degree, formats, range_offset, NULL);
         sollya_lib_clear_obj(range_offset);
         sollya_lib_clear_obj(fshifted);
@@ -385,7 +354,7 @@ void ComputeRecSqrtCoefficients(sollya_obj_t degree)
         snprintf(buf, sizeof(buf), "1/sqrt(%1.20f + x)", x_base);
         sollya_obj_t fshifted = sollya_lib_parse_string(buf);
         
-        SollyaMinimaxSmallRange(x_base, 2.0 * width, fshifted, degree, range_offset, recsqrt2_coefficient_a0, recsqrt2_coefficient_a1, recsqrt2_coefficient_a2, recsqrt2_max_error_a, recsqrt2_coefficient_a0fxp, recsqrt2_coefficient_a1fxp, recsqrt2_coefficient_a2fxp, i, -5, -10);
+        SollyaMinimaxSmallRange(x_base, 2.0 * width, fshifted, degree, range_offset, recsqrt2_max_error_a, recsqrt2_coefficient_a0fxp, recsqrt2_coefficient_a1fxp, recsqrt2_coefficient_a2fxp, i, -5, -10);
         //sollya_obj_t p = sollya_lib_fpminimax(g, degree, formats, range_offset, NULL);
         sollya_lib_clear_obj(range_offset);
         sollya_lib_clear_obj(fshifted);
@@ -408,12 +377,12 @@ void ComputeSqrtCoefficients(sollya_obj_t degree)
         char buf[256];
         snprintf(buf, sizeof(buf), "sqrt(%1.20f + x)/2", x_base);
         sollya_obj_t fshifted = sollya_lib_parse_string(buf);
-        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, sqrt1_coefficient_a0, sqrt1_coefficient_a1, sqrt1_coefficient_a2, sqrt1_max_error_a, sqrt1_coefficient_a0fxp, sqrt1_coefficient_a1fxp, sqrt1_coefficient_a2fxp, i, -6, -12);
+        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, sqrt1_max_error_a, sqrt1_coefficient_a0fxp, sqrt1_coefficient_a1fxp, sqrt1_coefficient_a2fxp, i, -6, -12);
         sollya_lib_clear_obj(fshifted);
         
         snprintf(buf, sizeof(buf), "sqrt(2*(%1.20f + x))/2", x_base);
         fshifted = sollya_lib_parse_string(buf);
-        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, sqrt2_coefficient_a0, sqrt2_coefficient_a1, sqrt2_coefficient_a2, sqrt2_max_error_a, sqrt2_coefficient_a0fxp, sqrt2_coefficient_a1fxp, sqrt2_coefficient_a2fxp, i, -6, -12);
+        SollyaMinimaxSmallRange(x_base, width, fshifted, degree, range_offset, sqrt2_max_error_a, sqrt2_coefficient_a0fxp, sqrt2_coefficient_a1fxp, sqrt2_coefficient_a2fxp, i, -6, -12);
         sollya_lib_clear_obj(fshifted);
         
         sollya_lib_clear_obj(range_offset);

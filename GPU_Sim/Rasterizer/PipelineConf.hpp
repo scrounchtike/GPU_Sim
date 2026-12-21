@@ -2,6 +2,11 @@
 #ifndef PipelineConf_h
 #define PipelineConf_h
 
+#include <cassert>
+#include <cstdint>
+
+#include "../framebuffer.hpp"
+
 // Shader stages
 enum class SHADER_STAGE
 {
@@ -52,6 +57,15 @@ enum class BACKFACE_CULL_MODE
     
     NUM_BACKFACE_CULL_MODES
 };
+// How an attribute is interpolated over the triangle (2 bits)
+enum class INTERP_MODE : uint8_t
+{
+    PERSPECTIVE = 0, // The shader gets attribute/w, and must multiply it by w
+    LINEAR = 1,      // Linear in screen-space, the shader gets the attribute itself
+    FLAT = 2,        // The exact 32 bits of the first vertex (any type, not only float)
+    
+    NUM_INTERP_MODES
+};
 enum class DEPTH_CMP_OP
 {
     LESS,
@@ -96,8 +110,8 @@ struct ViewportScissorDesc
 {
     uint32_t viewport_x = 0;
     uint32_t viewport_y = 0;
-    uint32_t viewport_width = 640;
-    uint32_t viewport_height = 640;
+    uint32_t viewport_width = FRAMEBUFFER_WIDTH;
+    uint32_t viewport_height = FRAMEBUFFER_HEIGHT;
     float viewport_min_depth = 1.0f;
     float viewport_max_depth = 0.0f;
     
@@ -125,6 +139,26 @@ struct RasterizerDesc
     BACKFACE_CULL_MODE cull_mode = BACKFACE_CULL_MODE::BACK;
 };
 extern RasterizerDesc rasterizer;
+
+// Attribute interpolation
+// The shader is written for a given configuration, the mode is not sent with the attributes
+struct InterpolationDesc
+{
+    // 2 bits per attribute (1 attribute = 1 float), attribute 0 in the lowest bits. Everything is PERSPECTIVE by default
+    uint32_t modes = 0;
+    
+    void SetMode(uint32_t attribute, INTERP_MODE mode)
+    {
+        assert(attribute < 16 && mode < INTERP_MODE::NUM_INTERP_MODES);
+        modes = (modes & ~(0x3u << (attribute * 2))) | ((uint32_t)mode << (attribute * 2));
+    }
+    INTERP_MODE GetMode(uint32_t attribute) const
+    {
+        assert(attribute < 16);
+        return (INTERP_MODE)((modes >> (attribute * 2)) & 0x3u);
+    }
+};
+extern InterpolationDesc interpolation;
 
 // Blend State
 struct BlendDesc

@@ -19,8 +19,8 @@
 #include "Special Functions/recip.hpp"
 #include "FPU/fpu.hpp"
 #include "FPU/fputest.hpp"
-#include "Special Functions/remez_poly.hpp"
-#include "Special Functions/test_remez_poly.hpp"
+#include "Special Functions/remez/remez_poly.hpp"
+#include "Special Functions/remez/test_remez_poly.hpp"
 #include "Special Functions/sfu_hw.hpp"
 #include "Special Functions/test_sfu_hw.hpp"
 
@@ -28,11 +28,9 @@
 #include "HL_Simul/simul_renderer.hpp"
 
 #include "HL_Simul/testbench/oc_test.hpp"
+#include "HL_Simul/testbench/core_test.hpp"
 
 #include "HL_Simul/debug/debug_window.hpp"
-
-#define WIDTH 640
-#define HEIGHT 640
 
 static float fxp_to_float(int vi)
 {
@@ -48,9 +46,9 @@ int main(int argc, const char * argv[])
     RECIP::ComputeLUT(24);
     
     SFU::ComputeCoefficients();
-    SFU::TestCoefficients();
+    //SFU::TestCoefficients();
     SFU_HW::LoadLUTs();
-    SFU_HW::TestSFUHW();
+    //SFU_HW::TestSFUHW();
     
     //FPUTest();
     
@@ -59,12 +57,13 @@ int main(int argc, const char * argv[])
     
     
 //    Testbench::TestOC();
+//    Testbench::TestPipelinedFPU();
+//    Testbench::TestPipelinedSFU();
+//    Testbench::TestCore();
     
     //HLSimulRenderer::Init();
     //HLSimulRenderer::Run();
     
-    //FPUTest();
-    
-    //TestRenderer::Init();
-    //TestRenderer::Run();
+    TestRenderer::Init();
+    TestRenderer::Run();
 }

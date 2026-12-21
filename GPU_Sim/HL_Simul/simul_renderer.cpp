@@ -12,8 +12,8 @@
 #include "../Canvas.hpp"
 
 const std::string TITLE = "Lumax Game Engine";
-const unsigned int WIDTH = 640;
-const unsigned int HEIGHT = 640;
+const unsigned int WIDTH = FRAMEBUFFER_WIDTH;
+const unsigned int HEIGHT = FRAMEBUFFER_HEIGHT;
 
 Canvas hlcanvas;
 

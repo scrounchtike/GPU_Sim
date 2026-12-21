@@ -105,6 +105,8 @@ void CreateWindowShader()
 Canvas::Canvas(const std::string& title, unsigned width, unsigned height)
     : title(title), width(width), height(height)
 {
+    // The buffers have a fixed size
+    assert(width == FRAMEBUFFER_WIDTH && height == FRAMEBUFFER_HEIGHT);
     Init();
 }
 
@@ -179,7 +181,7 @@ void Canvas::Init()
     }
 
     // glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, texwidth, texheight, 0, GL_RGB, GL_UNSIGNED_BYTE, raw_data);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 640, 640, 0, GL_RGB, GL_UNSIGNED_BYTE, screen);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, screen);
 
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
@@ -224,9 +226,9 @@ void Canvas::Init()
 
 void Canvas::clear(Vec3 color)
 {
-    for (int i = 0; i < 640; ++i)
+    for (int i = 0; i < FRAMEBUFFER_HEIGHT; ++i)
     {
-        for (int j = 0; j < 640; ++j)
+        for (int j = 0; j < FRAMEBUFFER_WIDTH; ++j)
         {
             screen[i][j][0] = 0;
             screen[i][j][1] = 0;
@@ -234,7 +236,7 @@ void Canvas::clear(Vec3 color)
             // screen[i][j][3] = 255;
             
             depth_buffer[i][j] = 0.0f;
-            depth_bufferx[i][j] = 0;
+            depth_buffer_f18[i][j] = 0;
         }
     }
 }
@@ -243,9 +245,9 @@ void Canvas::normalize()
 {
     unsigned int cmp_min = 1.0f;
     unsigned int cmp_max = 0.0f;
-    for (int i = 0; i < 640; ++i)
+    for (int i = 0; i < FRAMEBUFFER_HEIGHT; ++i)
     {
-        for (int j = 0; j < 640; ++j)
+        for (int j = 0; j < FRAMEBUFFER_WIDTH; ++j)
         {
             unsigned int a = screen[i][j][0];
 //            unsigned int b = screen[i][j][1];
@@ -259,9 +261,9 @@ void Canvas::normalize()
         }
     }
     
-    for (int i = 0; i < 640; ++i)
+    for (int i = 0; i < FRAMEBUFFER_HEIGHT; ++i)
     {
-        for (int j = 0; j < 640; ++j)
+        for (int j = 0; j < FRAMEBUFFER_WIDTH; ++j)
         {
             unsigned int a = screen[i][j][0];
             a -= cmp_min;
@@ -335,12 +337,12 @@ void Canvas::drawLine(Vec2i a, Vec2i b, Vec3i color)
         // Invert x and y if steep (dx < dy)
         if (steep)
         {
-            if (y >= 0 && x >= 0)
+            if (y >= 0 && x >= 0 && y < width && x < height)
                 draw(y, x, color);
         }
         else
         {
-            if (y >= 0 && x >= 0)
+            if (y >= 0 && x >= 0 && x < width && y < height)
                 draw(x, y, color);
         }
         

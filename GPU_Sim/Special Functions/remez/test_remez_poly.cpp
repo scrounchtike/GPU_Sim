@@ -114,17 +114,17 @@ static bool TestLog2()
 
 static bool TestCos()
 {
-    // The table is cos(pi * x) on [0,2), 64 entries of width 1/32
+    // The table is cos(pi * x) on [0,0.5), 64 entries of width 1/128
     for (int n = 0; n < 10000; ++n)
     {
-        uint32_t f = rng() & 0x7FFFFF;           // x in [0,2) with 22 fraction bits
-        float x = std::ldexp((float)f, -22);
+        uint32_t f = rng() & 0x7FFFFF;           // x in [0,0.5) with 24 fraction bits
+        float x = std::ldexp((float)f, -24);
         int i = f >> 17;
         int32_t xl = f & 0x1FFFF;
         int32_t result = approx(xl, cos_coefficient_a0fxp[i], cos_coefficient_a1fxp[i], cos_coefficient_a2fxp[i]);
         Check("cos(pi x)", x, result, std::cos(M_PI * x), cos_max_error_a[i]);
     }
-    return Report("cos(pi x) [0,2)");
+    return Report("cos(pi x) [0,0.5)");
 }
 
 static bool TestRecSqrt()

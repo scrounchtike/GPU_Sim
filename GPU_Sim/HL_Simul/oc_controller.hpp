@@ -4,77 +4,81 @@
 
 #include <cstdint>
 
+#include "params.hpp"
+#include "Regfile.hpp"
+
+namespace HLSimul
+{
+
+// Decides which registers and constants are read: one read per register file bank, and one from the
+// constant buffer, per cycle. The constant buffer is arbitrated like one more bank. On a conflict the lowest OC wins, the others ask again.
+// Purely combinational: no __internal.
 class OC_Controller
 {
 public:
     
     struct Input
     {
-        // From OCs
+        // From OCs: the next register or constant each OC wants to read
         bool request_read_valid[NUM_OCS];
-        uint8_t request_read_warp[NUM_OCS];
+        bool request_read_constant[NUM_OCS]; // request_read_reg is a constant
         uint8_t request_read_reg[NUM_OCS];
+        uint8_t request_read_warp[NUM_OCS];
     }
-    __input;
+    __input = {};
     
     struct Output
     {
-        // To OCs
-        uint8_t read_valid[NUM_OCS];
-        
-        
-        uint8_t regbank_read[NUM_OCS];
+        // To OCs: the operand will be on readdata[read_bank], or on the constant buffer's
+        // readdata, in the next cycle
+        bool read_granted[NUM_OCS];
+        uint8_t read_bank[NUM_OCS];
         
         // To Regfile
-        uint8_t bank_read_row[REGFILE_NUM_BANKS];
+        bool bank_read_enable[REGFILE_NUM_BANKS];
+        uint16_t bank_read_row[REGFILE_NUM_BANKS];
+        
+        // To ConstantBuffer
+        bool constant_read_enable;
+        uint8_t constant_read_index;
     }
-    __output;
-    
-    struct Internal
-    {
-        uint8_t regbank_read[NUM_OCS];
-    }
-    __internal;
+    __output = {};
     
     void Comb()
     {
-        auto ComputeBankAddr = [](uint8_t reg, uint8_t warp, uint8_t& bank, uint8_t& row)
-        {
-            bank = (reg + warp) & 3;
-            row = (warp << 4) | (reg >> 2);
-        };
+        __output = {};
         
-//        uint8_t req_banks[NUM_OCS];
-//        for (int i = 0; i < NUM_OCS; ++i)
-//            req_banks[i] = (__input.request_read_reg[i] + __input.request_read_warp[i]) & 3;
         for (int oci = 0; oci < NUM_OCS; ++oci)
-            __output.read_valid[oci] = false;
-        
-        for (int bi = 0; bi < REGFILE_NUM_BANKS; ++bi)
         {
-            for (int oci = 0; oci < NUM_OCS; ++oci)
+            if (!__input.request_read_valid[oci])
+                continue;
+            
+            if (__input.request_read_constant[oci])
             {
-                if (!__input.request_read_valid[oci])
-                    continue;
-                uint8_t req_bank, req_row;
-                ComputeBankAddr(__input.request_read_reg[oci], __input.request_read_warp[oci], req_bank, req_row);
-                
-                if (req_bank == bi)
+                if (!__output.constant_read_enable)
                 {
-                    __output.read_valid[oci] = true;
-                    __internal.regbank_read[oci] = bi;
-                    __output.bank_read_row[bi] = req_row;
-                    break;
+                    __output.constant_read_enable = true;
+                    __output.constant_read_index = __input.request_read_reg[oci];
+                    __output.read_granted[oci] = true;
                 }
+                continue;
             }
+            
+            uint8_t bank;
+            uint16_t row;
+            Regfile::ComputeBankAddr(__input.request_read_reg[oci], __input.request_read_warp[oci], bank, row);
+            
+            if (__output.bank_read_enable[bank])
+                continue;
+            
+            __output.bank_read_enable[bank] = true;
+            __output.bank_read_row[bank] = row;
+            __output.read_granted[oci] = true;
+            __output.read_bank[oci] = bank;
         }
     }
-    
-    void Simulate()
-    {
-        std::memcpy(__output.regbank_read, __internal.regbank_read, sizeof(uint8_t) * NUM_OCS);
-    }
-    
 };
+
+}
 
 #endif // !OC_CONTROLLER_HPP
